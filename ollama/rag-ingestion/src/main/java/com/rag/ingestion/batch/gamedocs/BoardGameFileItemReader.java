@@ -2,6 +2,7 @@ package com.rag.ingestion.batch.gamedocs;
 
 import com.rag.ingestion.config.gamedocs.BoardGameDocsProperties;
 import com.rag.ingestion.domain.common.IngestionDomain;
+import com.rag.ingestion.domain.file.FileFingerprint;
 import com.rag.ingestion.domain.file.FileMetadata;
 import com.rag.ingestion.domain.file.FileMetadataService;
 import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingService;
@@ -28,7 +29,6 @@ import java.util.stream.Stream;
 @NullMarked
 public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> {
 
-    private static final String LAST_PROCESSED_PATH = "boardGameFileReader.lastProcessedPath";
     private static final IngestionDomain BOARD_GAMES_DOMAIN = IngestionDomain.BOARD_GAMES;
 
     private final BoardGameDocsProperties boardGameDocsProperties;
@@ -37,7 +37,6 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
 
     private List<BoardGameFile> candidateFiles = Collections.emptyList();
     private int currentIndex;
-    @Nullable private String lastProcessedPath;
 
     public BoardGameFileItemReader(
             BoardGameDocsProperties boardGameDocsProperties,
@@ -49,16 +48,41 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
         this.ingestedFileLogTrackingService = ingestedFileLogTrackingService;
     }
 
+    /**
+     * Checks whether a file on disk requires ingestion by comparing its current fingerprint (e.g.,
+     * relative path + content hash/size/last-modified) against all fingerprints already recorded
+     * with status {@code COMPLETED} in {@code ingested_file_log}.
+     *
+     * <p>Returns {@code true} if the file is:
+     *
+     * <ul>
+     *   <li>Brand new (never ingested before)
+     *   <li>Modified on disk since its last {@code COMPLETED} ingestion (fingerprint changed)
+     *   <li>Previously {@code FAILED} or {@code STOPPED} mid-run (not present in completed set)
+     * </ul>
+     */
+    private static boolean isNewOrModified(
+            FileMetadata metadata, Set<FileFingerprint> completedFingerprints) {
+        return !completedFingerprints.contains(FileFingerprint.from(metadata));
+    }
+
     @Override
     public void open(ExecutionContext executionContext) {
         // Initialize the list of files and current index
         Path rootDirectory = resolveRootDirectory();
 
         try {
-            // Discover only new or modified files in deterministic path order
+            // Restart recovery is driven by persisted COMPLETED file fingerprints in the database
+            // rather than an ExecutionContext file cursor, ensuring failed/stopped files and newly
+            // added files are always picked up safely on restart.
             this.candidateFiles = discoverCandidateFiles(rootDirectory);
             this.currentIndex = 0;
-            this.lastProcessedPath = restoreCheckPoint(executionContext);
+
+            log.atInfo()
+                    .addKeyValue("domain", BOARD_GAMES_DOMAIN)
+                    .addKeyValue("rootDirectory", rootDirectory)
+                    .addKeyValue("pendingFiles", candidateFiles.size())
+                    .log("Initialized BoardGameFileItemReader with new/modified files.");
 
         } catch (IOException exception) {
             throw new ItemStreamException(
@@ -68,17 +92,9 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
     }
 
     @Override
-    public void update(ExecutionContext executionContext) {
-        if (lastProcessedPath != null) {
-            executionContext.putString(LAST_PROCESSED_PATH, lastProcessedPath);
-        }
-    }
-
-    @Override
     public void close() {
         this.candidateFiles = Collections.emptyList();
         this.currentIndex = 0;
-        this.lastProcessedPath = null;
     }
 
     @Override
@@ -86,19 +102,22 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
         if (currentIndex >= candidateFiles.size()) {
             return null;
         }
-        BoardGameFile nextFile = candidateFiles.get(currentIndex++);
-        this.lastProcessedPath = nextFile.metadata().filePath();
-
-        return nextFile;
+        return candidateFiles.get(currentIndex++);
     }
 
+    /**
+     * Walks the board games root directory and selects only files that have not yet completed
+     * ingestion in their current state, sorted deterministically by relative path.
+     */
     private List<BoardGameFile> discoverCandidateFiles(Path rootDirectory) throws IOException {
+
+        var completedFingerprints = findCompletedFilesByFingerprints();
         try (Stream<Path> paths = Files.walk(rootDirectory)) {
             return paths.filter(Files::isRegularFile)
                     .filter(this::isSupportedFile)
-                    .map(path -> getMetaData(rootDirectory, path))
-                    .filter(this::needsIngestion)
-                    .sorted(Comparator.comparing(FileMetadata::filePath))
+                    .map(path -> getFileMetadata(rootDirectory, path))
+                    .filter(metadata -> isNewOrModified(metadata, completedFingerprints))
+                    .sorted(Comparator.comparing(FileMetadata::relativePath))
                     .map(this::toBoardGameFile)
                     .toList();
         }
@@ -106,21 +125,31 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
 
     private BoardGameFile toBoardGameFile(FileMetadata metadata) {
         Path absolutePath = metadata.absolutePath();
-        String gameId = extractGameId(absolutePath);
+        String gameId = extractGameId(metadata.relativePath());
         String fileName = absolutePath.getFileName().toString();
         return BoardGameFile.of(metadata, gameId, fileName);
     }
 
-    private String extractGameId(Path absolutePath) {
-        Path parent = absolutePath.getParent();
-        return parent.getFileName().toString();
+    private String extractGameId(String relativePath) {
+        Path path = Path.of(relativePath);
+        if (path.getNameCount() < 2) {
+            throw new ItemStreamException(
+                    "Board game file must reside inside a game subfolder: " + relativePath);
+        }
+        return path.getName(0).toString();
     }
 
     private boolean needsIngestion(FileMetadata fileMetadata) {
         return ingestedFileLogTrackingService.needsIngestion(fileMetadata);
     }
 
-    private FileMetadata getMetaData(Path rootDirectory, Path file) {
+    // Load all COMPLETED file fingerprints for this domain in a single query to avoid N+1 DB
+    // lookups while scanning the directory tree.
+    private Set<FileFingerprint> findCompletedFilesByFingerprints() {
+        return ingestedFileLogTrackingService.findCompletedFilesByFingerprints(BOARD_GAMES_DOMAIN);
+    }
+
+    private FileMetadata getFileMetadata(Path rootDirectory, Path file) {
         return fileMetadataService.getMetadata(BOARD_GAMES_DOMAIN, rootDirectory, file);
     }
 
@@ -128,30 +157,6 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
 
         String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
         return name.endsWith(".pdf") || name.endsWith(".docx") || name.endsWith(".txt");
-    }
-
-    // Restore state if restarting a failed or stopped job, Checks the last processed path
-    private @Nullable String restoreCheckPoint(ExecutionContext executionContext) {
-
-        String checkpoint =
-                executionContext.containsKey(LAST_PROCESSED_PATH)
-                        ? executionContext.getString(LAST_PROCESSED_PATH)
-                        : null;
-
-        if (checkpoint != null) {
-            log.atInfo()
-                    .addKeyValue("domain", BOARD_GAMES_DOMAIN)
-                    .addKeyValue("lastCheckpoint", checkpoint)
-                    .addKeyValue("pendingFiles", candidateFiles.size())
-                    .log("Restarting BoardGameFileItemReader from previous checkpoint.");
-        } else {
-            log.atInfo()
-                    .addKeyValue("domain", BOARD_GAMES_DOMAIN)
-                    .addKeyValue("pendingFiles", candidateFiles.size())
-                    .log("Initialized BoardGameFileItemReader with new/modified files.");
-        }
-
-        return checkpoint;
     }
 
     private Path resolveRootDirectory() {

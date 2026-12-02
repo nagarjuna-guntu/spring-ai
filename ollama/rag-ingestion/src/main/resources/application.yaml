@@ -10,6 +10,7 @@ spring.ai:
   ollama:
     base-url: http://localhost:11434
     embedding.options.model: nomic-embed-text-v2-moe
+    decision.model: d1-omni:600m
     init.pull-model-strategy: when_missing
 
 spring.datasource:
@@ -51,13 +52,57 @@ app:
     spring-docs:
       root-directory: D:/spring-boot/documentation/spring-boot-docs/src/docs/antora/modules/reference/pages
       framework: spring-boot
-      version: 4.2.0-RC1
-      chunk-size: 1 #10 make chuk size 1 for simpler implementation
-      skip-limit: 1000
+      version: 4.2.0
+      chunk-size: 1 #10 make chunk size 1 for simpler implementation
+      skip-limit: 100
+      decision-filter:
+        enabled: true  # Bypass Ollama quality check during fast Spring Boot docs re-indexing
+        min-yes-no-score: 0.50
+        yes-no:
+          question-text: "Does this passage contain useful Spring Boot technical documentation?"
+          when-yes: "The passage explains Spring Boot features, configuration properties, annotations, auto-configuration, APIs, or code usage."
+          when-no: "The passage is only navigation breadcrumbs, version footers, empty headings, copyright notices, or a bare list of links."
+        choice:
+          enabled: true
+          min-probability: 0.45
+          question-text: "What is the primary focus of this Spring Boot documentation passage?"
+          options:
+            concept: "Feature overview, architecture, lifecycle, or how Spring Boot works internally."
+            configuration: "Application properties, YAML settings, auto-configuration conditions, or externalized config."
+            code_guide: "Java code examples, annotations, bean wiring, or step-by-step implementation."
+            operations_testing: "Actuator endpoints, observability, testing utilities, packaging, or deployment."
+        score:
+          enabled: true
+          question-text: "How self-contained and detailed is this passage as a technical reference?"
+          levels:
+            - label: "low"
+              description: "Brief mention, partial table row, or short snippet that depends heavily on surrounding context."
+            - label: "medium"
+              description: "Clear explanation of a specific feature, property, or behavior."
+            - label: "high"
+              description: "Comprehensive, self-contained reference with thorough explanation, properties, or runnable code."
+
     board-game-docs:
       input-directory: D:/board-game-buddy-rules/ingest/dropoff
-      chunk-size: 1 #10 make chuk size 1 for simpler implementation
+      chunk-size: 1 #10 make chunk size 1 for simpler implementation
       skip-limit: 100
+      decision-filter:
+        enabled: true
+        min-yes-no-score: 0.50
+        yes-no:
+          question-text: "Does this text contain any gameplay rules, setup steps, mechanics, turn structure, examples, edge cases, or scoring information?"
+          when-yes: "The text mentions or explains any rule, mechanic, setup step, player action, card/token/resource effect, phase, example, clarification, or scoring rule—even if brief or partial."
+          when-no: "The text is purely front/back-matter noise such as a title/cover page, table of contents, index, credits, copyright/legal notice, publisher/promo blurb, or a bare component list without rules."
+        choice:
+          enabled: true
+          min-probability: 0.45
+          question-text: "Which part of the board game rules does this passage primarily cover?"
+          options:
+            setup: "Game preparation, board layout, starting resources, player hands, or role assignment."
+            turn_actions: "Turn sequence, phases, valid moves, resource spending, trading, or combat."
+            special_rules: "Card or tile abilities, exceptions, tie-breakers, or rule restrictions."
+            scoring_endgame: "End-of-game triggers, victory point calculation, and winning conditions."
+        # score intentionally omitted for board games so short edge-case/tie-breaker rules are not penalized
 
 #OBSERVABILITY
 management.endpoints:

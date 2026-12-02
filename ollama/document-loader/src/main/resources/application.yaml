@@ -10,6 +10,7 @@ spring.ai:
     base-url: http://localhost:11434
     chat.options.model: llama3.2
     embedding.options.model: nomic-embed-text-v2-moe  # bge-m3
+    decision.model: d1-omni:600m
     init.pull-model-strategy: when_missing
   vectorstore:
     qdrant:
@@ -25,7 +26,7 @@ spring.data:
 
 spring.cloud:
   function:
-    definition: fileSupplier|documentReader|documentSplitter|titleDeterminer|documentConsumer
+    definition: fileSupplier|documentReader|documentSplitter|chunkDecisionFilter|titleDeterminer|documentConsumer
 
 file.supplier:
   directory: ${FILE_SUPPLIER_DIRECTORY:D:/board-game-buddy-rules/documents/dropoff}
@@ -44,6 +45,7 @@ etl:
     max-concurrency: 2
     backpressure-buffer-size: 100
     title-determiner:
+      chunk-limit: 3
       timeout-seconds: 2000
       max-concurrency: 2
     vector-store:
@@ -51,9 +53,43 @@ etl:
       batch-concurrency: 2
       timeout-seconds: 120
     token-splitter:
+      timeout-seconds: 40
       chunk-size: 750
       min-chunk-size-chars: 350
       max-chunk-size: 9000
+
+  decision:
+    enabled: true
+    min-confidence: 0.40
+    min-text-length-chars: 40
+    timeout-seconds: 300
+    yes-no:
+      question-text: "Does this text contain any gameplay rules, setup steps, mechanics, turn structure, examples, edge cases, or scoring information?"
+      when-yes: "The text mentions or explains any rule, mechanic, setup step, player action, card/token/resource effect, phase, example, clarification, or scoring rule—even if brief or partial."
+      when-no: "The text is purely front/back-matter noise such as a title/cover page, table of contents, index, credits, copyright/legal notice, publisher/promo blurb, or a bare component list without rules."
+    choice:
+      enabled: true
+      question-text: "Which category best fits this board game rulebook passage?"
+      reject-category: "boilerplate"
+      min-probability: 0.35
+      options:
+        - name: "rule_or_setup"
+          description: "Game rules, setup steps, turn phases, player actions, card/board effects, or scoring"
+        - name: "example"
+          description: "Examples of play, illustrations of rules, edge cases, clarifications, or FAQs"
+        - name: "boilerplate"
+          description: "Copyright, credits, table of contents, index, publisher info, or pure component list without rules"
+    score:
+      enabled: true
+      question-text: "How useful is this chunk for answering questions about how the game is played or set up?"
+      min-accepted-level: 0
+      levels:
+        - label: "low"
+          description: "Isolated page number, running header/footer, copyright line, or purely decorative text"
+        - label: "medium"
+          description: "Partial rule, example, or setup detail that adds useful context alongside nearby chunks"
+        - label: "high"
+          description: "Clear, self-contained rule, mechanic, setup step, or scoring explanation"
 
 document:
   paths:
@@ -62,3 +98,6 @@ document:
 
 logging.level:
   org.springframework.ai: DEBUG
+  org.example.documentloader: DEBUG
+logging.pattern:
+  console: "%clr(%d{HH:mm:ss.SSS}){faint} %clr(%5p) %clr([%15.15t]){faint} %clr(%-30.30logger{29}){cyan} %clr(:){faint} %m %clr(%kvp){yellow}%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"

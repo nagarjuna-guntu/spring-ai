@@ -1,10 +1,12 @@
 package com.example.documentloader;
 
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.cloud.function.context.FunctionCatalog;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -15,7 +17,8 @@ import java.util.function.Supplier;
 @Slf4j
 public class ETLPipelineLauncher {
 
-    private static final String PIPELINE_DEFINITION = "fileSupplier|documentReader|documentSplitter|titleDeterminer|documentConsumer";
+    private static final String PIPELINE_DEFINITION =
+            "fileSupplier|documentReader|documentSplitter|chunkDecisionFilter|titleDeterminer|documentConsumer";
 
     private final FunctionCatalog functionCatalog;
 
@@ -29,8 +32,9 @@ public class ETLPipelineLauncher {
         var function = functionCatalog.lookup(PIPELINE_DEFINITION);
 
         if (!(function instanceof Supplier<?> supplier)) {
-            throw new IllegalStateException("ETL pipeline [%s] could not be resolved as a Supplier"
-                    .formatted(PIPELINE_DEFINITION));
+            throw new IllegalStateException(
+                    "ETL pipeline [%s] could not be resolved as a Supplier"
+                            .formatted(PIPELINE_DEFINITION));
         }
 
         Mono.defer(() -> resolvePipeline(supplier))
@@ -39,9 +43,11 @@ public class ETLPipelineLauncher {
                         Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(5))
                                 .maxBackoff(Duration.ofMinutes(1))
                                 .doBeforeRetry(retrySignal ->
-                                        log.warn("ETL pipeline failed. Restarting (attempt {})",
-                                                retrySignal.totalRetries() + 1, retrySignal.failure()))
-                ).subscribe();
+                                        log.warn(
+                                                "ETL pipeline failed. Restarting (attempt {})",
+                                                retrySignal.totalRetries() + 1,
+                                                retrySignal.failure())))
+                .subscribe();
     }
 
     @SuppressWarnings("unchecked")
@@ -53,4 +59,3 @@ public class ETLPipelineLauncher {
         return Mono.error(new IllegalStateException("ETL pipeline did not produce a Mono"));
     }
 }
-

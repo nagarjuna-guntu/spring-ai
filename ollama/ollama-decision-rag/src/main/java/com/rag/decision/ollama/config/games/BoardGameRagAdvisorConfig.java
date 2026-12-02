@@ -28,6 +28,26 @@ import java.util.concurrent.Executors;
 @Configuration
 public class BoardGameRagAdvisorConfig {
 
+    private static final YesNoQuestion gameRulesQuestion =
+            YesNoQuestion.builder()
+                    .text(
+                            """
+                            Does the `passage` state the exact rule, card effect, setup, scoring, turn actions,
+                            or phase procedure needed  to answer the `query`?
+                            Judge the specific game, phase, and rule condition, not merely similar game terms.
+                            """)
+                    .whenYes(
+                            """
+                            The passage explicitly defines the rule, setup count, mechanics, turn action, exception,
+                            constraints, or scoring condition asked about in the query.
+                            """)
+                    .whenNo(
+                            """
+                            The passage is from a different game, describes a different phase of play,
+                            or only mentions the game component without stating the rule.
+                            """)
+                    .build();
+
     @Bean("boardGameRagAdvisor")
     public Advisor boardGameRagAdvisor(
             @Qualifier("boardGameHydeQueryTransformer")
@@ -78,24 +98,7 @@ public class BoardGameRagAdvisorConfig {
                 .topK(6)
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
                 .timeout(Duration.ofMinutes(2))
-                .question(
-                        YesNoQuestion.builder()
-                                .text(
-                                        """
-                                        Does the `passage` state game rules, setup,
-                                        scoring, or turn actions relevant to the `query`?\
-                                        """)
-                                .whenYes(
-                                        """
-                                        The passage defines rules, mechanics,
-                                        or constraints needed to answer the board game question\
-                                        """)
-                                .whenNo(
-                                        """
-                                        The passage is flavor text, unrelated components,
-                                        or rules for a different phase\
-                                        """)
-                                .build())
+                .question(gameRulesQuestion)
                 .build();
     }
 

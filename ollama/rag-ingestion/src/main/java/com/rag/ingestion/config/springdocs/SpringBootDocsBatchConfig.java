@@ -4,7 +4,6 @@ import com.rag.ingestion.batch.common.IngestionJobExecutionListener;
 import com.rag.ingestion.batch.common.IngestionRetryListener;
 import com.rag.ingestion.batch.common.IngestionTrackingListener;
 import com.rag.ingestion.batch.springdocs.SpringBootDocFile;
-import com.rag.ingestion.batch.springdocs.SpringBootDocsItemProcessor;
 import com.rag.ingestion.batch.springdocs.SpringBootDocsItemReader;
 import com.rag.ingestion.config.common.BatchSkipPolicyFactory;
 import com.rag.ingestion.domain.file.FileIngestionResult;
@@ -18,7 +17,8 @@ import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.core.step.skip.SkipPolicy;
-import org.springframework.batch.infrastructure.item.ItemWriter;
+import org.springframework.batch.infrastructure.item.support.CompositeItemProcessor;
+import org.springframework.batch.infrastructure.item.support.CompositeItemWriter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,9 +48,11 @@ public class SpringBootDocsBatchConfig {
             JobRepository jobRepository,
             PlatformTransactionManager transactionManager,
             SpringBootDocsItemReader springBootDocsItemReader,
-            SpringBootDocsItemProcessor springBootDocsItemProcessor,
+            @Qualifier("springDocsCompositeItemProcessor")
+                    CompositeItemProcessor<SpringBootDocFile, FileIngestionResult>
+                            springDocsCompositeItemProcessor,
             @Qualifier("springDocsCompositeItemWriter")
-                    ItemWriter<FileIngestionResult> springDocsCompositeItemWriter,
+                    CompositeItemWriter<FileIngestionResult> springDocsCompositeItemWriter,
             @Qualifier("ingestionRetryPolicy") RetryPolicy ingestionRetryPolicy,
             IngestionRetryListener ingestionRetryListener,
             BatchSkipPolicyFactory batchSkipPolicyFactory,
@@ -65,7 +67,7 @@ public class SpringBootDocsBatchConfig {
                 .<SpringBootDocFile, FileIngestionResult>chunk(springBootDocsProperties.chunkSize())
                 .transactionManager(transactionManager)
                 .reader(springBootDocsItemReader)
-                .processor(springBootDocsItemProcessor)
+                .processor(springDocsCompositeItemProcessor)
                 .writer(springDocsCompositeItemWriter)
                 .faultTolerant()
                 .retryPolicy(ingestionRetryPolicy)

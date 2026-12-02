@@ -4,7 +4,9 @@ import com.rag.ingestion.domain.file.FileIngestionResult;
 
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
+
 import lombok.extern.slf4j.Slf4j;
+
 import org.jspecify.annotations.NullMarked;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -42,7 +44,7 @@ public class SpringDocsItemWriter implements ItemWriter<FileIngestionResult> {
     }
 
     private void replaceExistingDocuments(FileIngestionResult fileIngestionResult) {
-        String sourceFilePath = fileIngestionResult.metadata().filePath();
+        String sourceFilePath = fileIngestionResult.metadata().relativePath();
         List<Document> documents = fileIngestionResult.documents();
         deleteExistingDocuments(sourceFilePath);
 

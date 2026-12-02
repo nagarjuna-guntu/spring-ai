@@ -28,6 +28,26 @@ import java.util.concurrent.Executors;
 @Configuration
 public class SpringDocsRagAdvisorConfig {
 
+    private static final YesNoQuestion springDocsQuestion =
+            YesNoQuestion.builder()
+                    .text(
+                            """
+                            Could the `passage` directly answer the technical `query` about Spring Boot?
+                            Judge actionable configuration, API behavior, or code usage, not merely shared class
+                            or property names.
+                            """)
+                    .whenYes(
+                            """
+                            The passage explains the exact Spring Boot annotation, property, configuration behavior,
+                            or code pattern needed to solve or understand the query.
+                            """)
+                    .whenNo(
+                            """
+                            The passage only mentions related Spring Boot keywords in passing, covers a different feature/version,
+                            or lacks the concrete answer.
+                            """)
+                    .build();
+
     @Bean("springDocRagAdvisor")
     public Advisor springDocRagAdvisor(
             @Qualifier("springDocHydeQueryTransformer")
@@ -79,23 +99,7 @@ public class SpringDocsRagAdvisorConfig {
                 .topK(6)
                 .executor(Executors.newVirtualThreadPerTaskExecutor())
                 .timeout(Duration.ofMinutes(2))
-                .question(
-                        YesNoQuestion.builder()
-                                .text(
-                                        """
-                                        Does the `passage` explain the Spring Boot API, configuration property,
-                                        observability, fault tolerance or behavior asked in the `query`?
-                                        """)
-                                .whenYes(
-                                        """
-                                        The passage documents the exact class, annotation, property, or runtime behaviour,
-                                        configurations,observability, fault tolerance
-                                        """)
-                                .whenNo(
-                                        """
-                                        The passage covers an unrelated Spring module or generic boilerplate
-                                        """)
-                                .build())
+                .question(springDocsQuestion)
                 .build();
     }
 

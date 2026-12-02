@@ -69,7 +69,7 @@ public class IngestedFileLogMapper {
                 existing == null ? IngestedFileLog.builder().version(0) : existing.toBuilder();
 
         return builder.ingestionDomain(metadata.domain())
-                .filePath(metadata.filePath())
+                .filePath(metadata.relativePath())
                 .lastModifiedTime(metadata.lastModifiedTime())
                 .fileSize(metadata.fileSize())
                 .ingestionStatus(status);

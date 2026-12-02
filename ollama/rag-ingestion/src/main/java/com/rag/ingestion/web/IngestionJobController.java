@@ -2,10 +2,9 @@ package com.rag.ingestion.web;
 
 import com.rag.ingestion.domain.common.IngestionJobService;
 
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
+
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/ingestion/jobs")
@@ -20,5 +19,11 @@ public class IngestionJobController {
     public IngestionJobResponse startIngestionJob(@RequestBody IngestionJobRequest request)
             throws Exception {
         return ingestionJobService.start(request);
+    }
+
+    @PostMapping("/stop")
+    public IngestionJobResponse stopIngestionJob(
+            @RequestBody @Valid StopIngestionJobRequest request) {
+        return ingestionJobService.stopByIngestionType(request.ingestionType());
     }
 }

@@ -1,6 +1,7 @@
 package com.example.documentloader;
 
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
@@ -10,6 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.messaging.Message;
+import org.springframework.util.Assert;
+
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -17,9 +20,9 @@ import reactor.core.scheduler.Schedulers;
 
 import java.io.File;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -27,16 +30,16 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ETLPipelineConfig {
 
-
     private final GameTitleLLMService gameTitleLLMService;
     private final FileUtilService fileUtilService;
     private final FileMover fileMover;
     private final ETLPipelineProperties etlPipelineProperties;
 
-    public ETLPipelineConfig(GameTitleLLMService gameTitleLLMService,
-                             FileUtilService fileUtilService,
-                             FileMover fileMover,
-                             ETLPipelineProperties etlPipelineProperties) {
+    public ETLPipelineConfig(
+            GameTitleLLMService gameTitleLLMService,
+            FileUtilService fileUtilService,
+            FileMover fileMover,
+            ETLPipelineProperties etlPipelineProperties) {
         this.gameTitleLLMService = gameTitleLLMService;
         this.fileUtilService = fileUtilService;
         this.fileMover = fileMover;
@@ -46,235 +49,330 @@ public class ETLPipelineConfig {
     @Bean("vectorStoreScheduler")
     Scheduler vectorStoreScheduler() {
         return Schedulers.newBoundedElastic(
-                etlPipelineProperties.vectorStoreProps().batchConcurrency(), // Maximum number of concurrent threads for vector store persistence
-                100, //queue size for tasks waiting to be executed
-                "vector-store"
-        );
+                etlPipelineProperties
+                        .vectorStoreProps()
+                        .batchConcurrency(), // Maximum number of concurrent threads for vector
+                // store persistence
+                100, // queue size for tasks waiting to be executed
+                "vector-store");
     }
+
+    // -------------------------------------------------------------------------
+    // 1. Pipeline Stage Beans (in execution order)
+    // -------------------------------------------------------------------------
 
     @Bean
     Function<Flux<Message<byte[]>>, Flux<Document>> documentReader() {
-        return messageFlux -> messageFlux
-                .flatMap(message -> processDocumentRead(message)
-                        .onErrorResume(ex -> {
-                            File file = fileUtilService.getFile(message);
-                            var path = file.getAbsolutePath();
-                            return handleDocumentReadError(path, ex);
-                        })
-                );
+        return messageFlux -> messageFlux.flatMap(this::readMessage);
     }
 
     @Bean
     Function<Flux<Document>, Flux<List<Document>>> documentSplitter() {
-        TokenTextSplitter splitter = TokenTextSplitter.builder()
-                .withChunkSize(etlPipelineProperties.tokenSplitterProps().chunkSize())
-                .withMinChunkSizeChars(etlPipelineProperties.tokenSplitterProps().minChunkSizeChars())
-                .withKeepSeparator(true)
-                .build();
-        return documentFlux -> documentFlux
-                .flatMap(document -> {
-                    var path = fileUtilService.findFilePath(List.of(document));
-                    return Mono.fromCallable(() -> {
-                                log.info("Document splitting START - File [{}]", path);
-                                var chunks = splitter.apply(List.of(document));
-                                log.info("Document splitting COMPLETED - File [{}] with chunks size : [{}].", path, chunks.size());
-                                return chunks;
-                            })
-                            .subscribeOn(Schedulers.boundedElastic())
-                            .timeout(
-                                    Duration.ofSeconds(20),
-                                    Mono.error(new java.util.concurrent.TimeoutException("Document splitting took too long! for the file [%s]".formatted(path)))
-                            )
-                            .onErrorResume(ex -> {
-                                log.error("Failed to split document chunks: {}", ex.getMessage());
-                                // Handle the error and move the file to DLQ // Ignore bad chunks, move forward
-                                return handleDocumentSplitterError(path, ex);
-                            });
-                }, 1); // Limit concurrency to 1 to avoid overwhelming the system with too many split operations
+        TokenTextSplitter splitter = buildTokenTextSplitter();
+        return documentFlux ->
+                documentFlux.flatMap(document -> splitSingleDocument(document, splitter), 1);
+    }
+
+    @Bean
+    Function<Flux<List<Document>>, Flux<List<Document>>> chunkDecisionFilter(
+            DecisionChunkFilterTransformer decisionFilter,
+            ChunkDecisionProperties decisionProperties) {
+        return listFlux ->
+                listFlux.filter(documents -> !documents.isEmpty())
+                        .flatMap(
+                                documents ->
+                                        filterDocumentChunks(
+                                                documents, decisionFilter, decisionProperties),
+                                1);
     }
 
     @Bean
     Function<Flux<List<Document>>, Flux<List<Document>>> titleDeterminer() {
-        return listFlux -> listFlux
-                .onBackpressureBuffer(etlPipelineProperties.backpressureBufferSize())
-                .filter(documents -> !documents.isEmpty())
-                .flatMap(documents -> determineDocumentTitleByLLM(documents)
-                        .onErrorResume(ex -> {
-                            var path = fileUtilService.findFilePath(documents);
-                            return handleTitleDeterminationError(path, ex);
-                        })
-                );
+        return listFlux ->
+                listFlux.onBackpressureBuffer(etlPipelineProperties.backpressureBufferSize())
+                        .filter(documents -> !documents.isEmpty())
+                        .flatMap(this::enrichChunksWithGameTitle);
     }
 
     @Bean
-    Function<Flux<List<Document>>, Mono<Void>> documentConsumer(VectorStore vectorStore,
-                                                                @Qualifier("vectorStoreScheduler") Scheduler vectorStoreScheduler) {
-        var batchSize = etlPipelineProperties.vectorStoreProps().batchSize();
-        var batchConcurrency = etlPipelineProperties.vectorStoreProps().batchConcurrency();
-
-        return listFlux -> listFlux
-                .filter(documents -> !documents.isEmpty())
-                .concatMap(documents ->
-                        persistDocuments(documents, vectorStore, batchSize, batchConcurrency, vectorStoreScheduler)
-                                .onErrorResume(ex -> {
-                                    var path = fileUtilService.findFilePath(documents);
-                                    log.error("""
-                                              [{}] Vector store persistence FAILED. Dropping file and moving to DLQ.
-                                              Continue processing the pipeline.
-                                            """, path);
-                                    handleVectorStoreError(path, ex);
-                                    return Mono.empty(); // Ignore bad chunks, move forward
-                                })
-                ).then();
+    Function<Flux<List<Document>>, Mono<Void>> documentConsumer(
+            VectorStore vectorStore,
+            @Qualifier("vectorStoreScheduler") Scheduler vectorStoreScheduler) {
+        return listFlux ->
+                listFlux.filter(documents -> !documents.isEmpty())
+                        .concatMap(documents ->
+                                persistDocumentBatches(
+                                        documents, vectorStore, vectorStoreScheduler))
+                        .then();
     }
 
-    private Mono<Void> persistDocuments(List<Document> documents, VectorStore vectorStore,
-                                        Integer batchSize, Integer batchConcurrency, Scheduler vectorStoreScheduler) {
-        String filePath = fileUtilService.findFilePath(documents);
-        int count = documents.size();
+    // -------------------------------------------------------------------------
+    // 2. Stage Execution Helpers
+    // -------------------------------------------------------------------------
 
+    private Mono<Document> readMessage(Message<byte[]> message) {
         return Mono.defer(() -> {
-            log.info("[{}] Vector store persistence STARTED. chunks = {}, batch size = {}, concurrency = {}",
-                    filePath, count, batchSize, batchConcurrency);
-            return Flux.fromIterable(documents)
-                    .buffer(batchSize)
-                    .index()
-                    .flatMap(indexedBatch ->
-                                    persistBatch(filePath, indexedBatch.getT1() + 1,
-                                            indexedBatch.getT2(), vectorStore, vectorStoreScheduler),
-                            batchConcurrency)
-                    .then()
-                    .doOnSuccess(_ -> {
-                        log.info("[{}] Vector store persistence COMPLETED. totalChunks = {}", filePath, count);
-                        fileMover.moveProcessedFile(filePath);
+            File file = fileUtilService.getFile(message);
+            String path = file.getAbsolutePath();
+            return Mono.fromCallable(() -> extractDocumentWithTika(message, file, path))
+                    .subscribeOn(Schedulers.boundedElastic())
+                    .timeout(Duration.ofSeconds(etlPipelineProperties.timeoutSeconds()))
+                    .onErrorResume(ex -> {
+                        routeFileToDlq("Document read", path, ex);
+                        return Mono.empty();
                     });
         });
     }
 
-    private Mono<Void> persistBatch(String filePath, long batchNumber, List<Document> batch, VectorStore vectorStore,
-                                    Scheduler vectorStoreScheduler) {
-        return Mono.fromRunnable(() -> {
-                    log.debug("[{}] Vector store batch STARTED. batch={}, chunks={}",
-                            filePath, batchNumber, batch.size());
+    private Document extractDocumentWithTika(Message<byte[]> message, File file, String path) {
+        log.info("Reading file [{}]", path);
+        var documents = new TikaDocumentReader(new ByteArrayResource(message.getPayload())).get();
 
-                    vectorStore.accept(batch);
+        Assert.state(
+                !documents.isEmpty(),
+                () ->
+                        "Extracted document contains no structured data chunks for file [%s]"
+                                .formatted(path));
+        var document = documents.getFirst();
+        Assert.state(
+                document.getText() != null && !document.getText().isBlank(),
+                () -> "Extracted document contains no text for file [%s].".formatted(path));
+        document.getMetadata().put("file_originalFile_path", path);
+        if (fileUtilService.isPremiumDocument(file)) {
+            log.info("[{}] Document is identified as PREMIUM.", path);
+            document.getMetadata().put("documentType", "PREMIUM");
+        }
+        return document;
+    }
 
-                    log.debug("[{}] Vector store batch COMPLETED. batch={}, chunks={}",
-                            filePath, batchNumber, batch.size());
-                })
+    private TokenTextSplitter buildTokenTextSplitter() {
+        var splitterProps = etlPipelineProperties.tokenSplitterProps();
+        return TokenTextSplitter.builder()
+                .withChunkSize(splitterProps.chunkSize())
+                .withMinChunkSizeChars(splitterProps.minChunkSizeChars())
+                .withKeepSeparator(true)
+                .build();
+    }
+
+    private Mono<List<Document>> splitSingleDocument(
+            Document document, TokenTextSplitter splitter) {
+        String path = fileUtilService.findFilePath(List.of(document));
+        var timeout = etlPipelineProperties.tokenSplitterProps().timeoutSeconds();
+        return Mono.fromCallable(() -> executeDocumentSplit(document, splitter, path))
+                .subscribeOn(Schedulers.boundedElastic())
+                .timeout(
+                        Duration.ofSeconds(timeout),
+                        Mono.error(
+                                new TimeoutException(
+                                        "Document splitting timed out for file [%s]"
+                                                .formatted(path))))
+                .onErrorResume(ex -> failStageToEmptyList("Document splitting", path, ex));
+    }
+
+    private List<Document> executeDocumentSplit(
+            Document document, TokenTextSplitter splitter, String path) {
+        log.info("Document splitting START - File [{}]", path);
+        var chunks = splitter.apply(List.of(document));
+        log.info(
+                "Document splitting COMPLETED - File [{}] with chunks size : [{}].",
+                path,
+                chunks.size());
+        return chunks;
+    }
+
+    private Mono<List<Document>> filterDocumentChunks(
+            List<Document> documents,
+            DecisionChunkFilterTransformer decisionFilter,
+            ChunkDecisionProperties decisionProperties) {
+        if (!decisionProperties.enabled()) {
+            return Mono.just(documents);
+        }
+
+        String path = fileUtilService.findFilePath(documents);
+        Duration scaledTimeout =
+                Duration.ofSeconds(
+                        decisionProperties.timeoutSeconds() * Math.max(1, documents.size()));
+
+        return Mono.fromCallable(() -> decisionFilter.apply(documents))
+                .subscribeOn(Schedulers.boundedElastic())
+                .timeout(scaledTimeout)
+                .doOnNext(retainedDocs -> handleAllChunksDropped(path, retainedDocs))
+                .onErrorResume(ex -> failStageToEmptyList("Chunk decision filter", path, ex));
+    }
+
+    private void handleAllChunksDropped(String path, List<Document> retainedDocs) {
+        if (retainedDocs.isEmpty()) {
+            log.atWarn()
+                    .addKeyValue("filePath", path)
+                    .log(
+                            "All chunks dropped by quality filter; rolling back and moving file to DLQ.");
+            fileUtilService.rollbackFileAcceptance(path);
+            fileMover.moveToDLQ(path);
+        }
+    }
+
+    private Mono<List<Document>> enrichChunksWithGameTitle(List<Document> documents) {
+        String path = fileUtilService.findFilePath(documents);
+        Duration timeout =
+                Duration.ofSeconds(etlPipelineProperties.titleDeterminerProps().timeoutSeconds());
+
+        return Mono.fromCallable(() -> determineAndTagGameTitle(documents, path))
+                .subscribeOn(Schedulers.boundedElastic())
+                .timeout(timeout)
+                .onErrorResume(ex -> failStageToEmptyList("Title determination", path, ex));
+    }
+
+    private List<Document> determineAndTagGameTitle(List<Document> documents, String path) {
+        String sampleText = extractTitleSampleText(documents, path);
+        GameTitle gameTitle = resolveValidGameTitle(sampleText, path);
+
+        documents.forEach(
+                document -> document.getMetadata().put("gameTitle", gameTitle.normalizedTitle()));
+
+        log.info(
+                "Title determination COMPLETED. File - [{}] title=[{}]",
+                path,
+                gameTitle.normalizedTitle());
+        return documents;
+    }
+
+    private String extractTitleSampleText(List<Document> documents, String path) {
+        var titleContextLimit = etlPipelineProperties.titleDeterminerProps().chunkLimit();
+        String combinedText =
+                documents.stream()
+                        .limit(titleContextLimit)
+                        .map(Document::getText)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.joining(System.lineSeparator()));
+
+        Assert.state(
+                !combinedText.isBlank(),
+                () ->
+                        "Document context is empty for title determination for file [%s]."
+                                .formatted(path));
+        return combinedText;
+    }
+
+    private GameTitle resolveValidGameTitle(String sampleText, String path) {
+        log.info("Calling LLM to determine the game title for file [{}].", path);
+        GameTitle gameTitle = gameTitleLLMService.findGameTitle(sampleText);
+        Assert.state(
+                gameTitle != null && gameTitle.isValid(),
+                () -> "LLM returned an invalid game title for file [%s].".formatted(path));
+        return gameTitle;
+    }
+
+    private Mono<Void> persistDocumentBatches(
+            List<Document> documents, VectorStore vectorStore, Scheduler vectorStoreScheduler) {
+        String path = fileUtilService.findFilePath(documents);
+        int totalChunks = documents.size();
+        int batchSize = etlPipelineProperties.vectorStoreProps().batchSize();
+        int batchConcurrency = etlPipelineProperties.vectorStoreProps().batchConcurrency();
+
+        return Mono.defer(() -> {
+            log.atDebug()
+                    .addKeyValue("path", path)
+                    .addKeyValue("totalChunks", totalChunks)
+                    .addKeyValue("batchSize", batchSize)
+                    .addKeyValue("batchConcurrency", batchConcurrency)
+                    .log("Vector store persistence STARTED.");
+
+            return Flux.fromIterable(documents)
+                    .buffer(batchSize)
+                    .index()
+                    .flatMap(
+                            indexedBatch ->
+                                    writeSingleBatch(
+                                            path,
+                                            indexedBatch.getT1() + 1,
+                                            indexedBatch.getT2(),
+                                            vectorStore,
+                                            vectorStoreScheduler),
+                            batchConcurrency)
+                    .then()
+                    .doOnSuccess(_ -> {
+                        log.atDebug()
+                                .addKeyValue("path", path)
+                                .addKeyValue("totalChunks", totalChunks)
+                                .log("Vector store persistence COMPLETED.");
+                        fileMover.moveProcessedFile(path);
+                    })
+                    .onErrorResume(ex -> {
+                        routeFileToDlq("Vector store persistence", path, ex);
+                        return Mono.empty();
+                    });
+        });
+    }
+
+    private Mono<Void> writeSingleBatch(
+            String path,
+            long batchNumber,
+            List<Document> batch,
+            VectorStore vectorStore,
+            Scheduler vectorStoreScheduler) {
+        return Mono.fromRunnable(
+                        () -> {
+                            log.atDebug()
+                                    .addKeyValue("path", path)
+                                    .addKeyValue("batchNumber", batchNumber)
+                                    .addKeyValue("chunks", batch.size())
+                                    .log("Vector store batch STARTED.");
+                            vectorStore.accept(batch);
+                            log.atDebug()
+                                    .addKeyValue("path", path)
+                                    .addKeyValue("batchNumber", batchNumber)
+                                    .addKeyValue("chunks", batch.size())
+                                    .log("Vector store batch COMPLETED.");
+                        })
                 .subscribeOn(vectorStoreScheduler)
                 .then();
     }
 
-    private void handleVectorStoreError(String filePath, Throwable ex) {
-        log.error("File [{}] Failed to persist documents: {}", filePath, ex.getMessage(), ex);
-        fileUtilService.rollbackFileAcceptance(filePath);
-        fileMover.moveToDLQ(filePath);
+    // -------------------------------------------------------------------------
+    // 3. Unified DLQ & Error Handling Helpers
+    // -------------------------------------------------------------------------
+
+    private Mono<List<Document>> failStageToEmptyList(String stageName, String path, Throwable ex) {
+        routeFileToDlq(stageName, path, ex);
+        return Mono.just(List.of());
     }
 
-    private Mono<Document> processDocumentRead(Message<byte[]> message) {
-        return Mono.defer(() -> {
-            File file = fileUtilService.getFile(message);
-            String path = file.getAbsolutePath();
-            return readDocument(message, file, path)
-                    .timeout(Duration.ofSeconds(etlPipelineProperties.timeoutSeconds()));
-        });
-    }
-
-    private Mono<Document> readDocument(Message<byte[]> message, File file, String path) {
-        return Mono.fromCallable(() -> {
-                    log.info("Reading file [{}]", path);
-                    var documents = new TikaDocumentReader(new ByteArrayResource(message.getPayload())
-                    ).get();
-                    if (documents.isEmpty()) {
-                        log.info("Extracted document contains no structured data for the file [{}].", path);
-                        throw new IllegalStateException("Extracted document contains no structured data chunks for the file [%s].".formatted(path));
-                    }
-                    var document = documents.getFirst();
-                    if (document.getText() == null || document.getText().isBlank()) {
-                        log.info("Extracted document contains no text for the file [{}].", path);
-                        throw new IllegalStateException("Extracted document contains no text for the file [%s].".formatted(path));
-                    }
-                    document.getMetadata().put("file_originalFile_path", path);
-                    if (fileUtilService.isPremiumDocument(file)) {
-                        log.info("[{}] Document is identified as PREMIUM.", path);
-                        document.getMetadata().put("documentType", "PREMIUM");
-                    }
-                    return document;
-                })
-                .subscribeOn(Schedulers.boundedElastic());
-    }
-
-    private Mono<List<Document>> handleDocumentSplitterError(String path, Throwable ex) {
-        logError(path, ex);
-        log.info("[{}] Read Failed. Re-routing file to DLQ.", path, ex);
+    private void routeFileToDlq(String stageName, String path, Throwable ex) {
+        logStageError(stageName, path, ex);
         fileUtilService.rollbackFileAcceptance(path);
         fileMover.moveToDLQ(path);
-        return Mono.just(Collections.emptyList());
     }
 
-    private Mono<Document> handleDocumentReadError(String path, Throwable ex) {
-        logError(path, ex);
-        log.info("Document read Failed for the file [{}]. Re-routing file to DLQ.", path);
-        fileUtilService.rollbackFileAcceptance(path);
-        fileMover.moveToDLQ(path);
-        return Mono.empty();
-    }
-
-    private Mono<List<Document>> handleTitleDeterminationError(String path, Throwable ex) {
-        log.error("LLM failed to determine game title for the file [{}] : {}", path, ex.getMessage(), ex);
-        fileUtilService.rollbackFileAcceptance(path);
-        fileMover.moveToDLQ(path);
-        return Mono.just(Collections.emptyList());
-    }
-
-    private Mono<List<Document>> determineDocumentTitleByLLM(List<Document> documents) {
-        var path = fileUtilService.findFilePath(documents);
-        return Mono.fromCallable(() -> {
-                    String combinedText = documents.stream()
-                            .limit(3)
-                            .map(Document::getText)
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.joining(System.lineSeparator()));
-
-                    if (combinedText.isBlank()) {
-                        log.info("Document context is empty for title determination for the file [{}].", path);
-                        throw new IllegalStateException("Document context is empty for title determination for the file [%s].".formatted(path));
-                    }
-
-                    GameTitle gameTitle = findGameTitleByLLM(path, combinedText);
-
-                    documents.forEach(document ->
-                            document.getMetadata().put("gameTitle", gameTitle.normalizedTitle())
-                    );
-
-                    log.info("Title determination COMPLETED. File - [{}] title=[{}]", path, gameTitle.normalizedTitle());
-                    return documents;
-                })
-                .subscribeOn(Schedulers.boundedElastic())
-                .timeout(Duration.ofSeconds(etlPipelineProperties.titleDeterminerProps().timeoutSeconds()));
-    }
-
-    private GameTitle findGameTitleByLLM(String path, String combinedText) {
-        log.info("Calling LLM to determine the game title for the file [{}].", path);
-        GameTitle gameTitle = gameTitleLLMService.findGameTitle(combinedText);
-        if (gameTitle == null || !gameTitle.isValid()) {
-            log.warn("game title returned by LLM is invalid/unknown for the file - [{}].", path);
-            throw new IllegalStateException("LLM returned an invalid game title for the file [%s].".formatted(path));
-        }
-        return gameTitle;
-    }
-
-    private void logError(String path, Throwable ex) {
+    private void logStageError(String stageName, String path, Throwable ex) {
         switch (ex) {
-            case java.util.concurrent.TimeoutException timeoutEx ->
-                    log.error("Document read timed out for the file [{}] : {}", path, timeoutEx.getMessage(), timeoutEx);
+            case TimeoutException timeoutEx ->
+                    log.error(
+                            "[{}] {} timed out. Re-routing file to DLQ: {}",
+                            path,
+                            stageName,
+                            timeoutEx.getMessage(),
+                            timeoutEx);
             case IllegalArgumentException illegalArgEx ->
-                    log.error("Invalid file reference for the file [{}] : {}", path, illegalArgEx.getMessage(), illegalArgEx);
+                    log.error(
+                            "[{}] {} failed due to invalid file reference. Re-routing file to DLQ: {}",
+                            path,
+                            stageName,
+                            illegalArgEx.getMessage(),
+                            illegalArgEx);
             case IllegalStateException illegalStateEx ->
-                    log.error("Document contains no text for the file [{}] : {}", path, illegalStateEx.getMessage(), illegalStateEx);
-            case Throwable throwable ->
-                    log.error("Document read failed for the file [{}] : {}", path, throwable.getMessage(), throwable);
+                    log.error(
+                            "[{}] {} failed due to invalid document state. Re-routing file to DLQ: {}",
+                            path,
+                            stageName,
+                            illegalStateEx.getMessage(),
+                            illegalStateEx);
+            default ->
+                    log.error(
+                            "[{}] {} failed unexpectedly. Re-routing file to DLQ: {}",
+                            path,
+                            stageName,
+                            ex.getMessage(),
+                            ex);
         }
     }
 }

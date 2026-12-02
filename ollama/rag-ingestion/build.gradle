@@ -33,6 +33,7 @@ dependencies {
     implementation 'org.springframework.ai:spring-ai-vector-store-advisor'
     implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation "io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:$OpenTelemetryVersion"
     // Apache Lucene 10.6.0 (Core indexing & StandardAnalyzer only)
     implementation "org.apache.lucene:lucene-core:$luceneVersion"
@@ -45,6 +46,7 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-batch-jdbc-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-opentelemetry-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
     testCompileOnly 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testAnnotationProcessor 'org.projectlombok:lombok'
@@ -56,6 +58,6 @@ dependencyManagement {
     }
 }
 
-tasks.named('test') {
+tasks.test {
     useJUnitPlatform()
 }

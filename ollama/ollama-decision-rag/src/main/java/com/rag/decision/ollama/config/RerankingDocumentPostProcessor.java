@@ -175,12 +175,12 @@ public class RerankingDocumentPostProcessor implements DocumentPostProcessor {
 
         List<RankedDocument> validEntries =
                 ranking.rankedDocuments().stream()
+                        .gather(distinctBy(RankedDocument::documentIndex))
                         .filter(entry ->
                                 isValidEntry(
                                         entry.documentIndex(),
                                         entry.relevanceScore(),
                                         documentCount))
-                        .gather(distinctBy(RankedDocument::documentIndex))
                         .toList();
 
         if (validEntries.isEmpty()) {

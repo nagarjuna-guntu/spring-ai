@@ -15,7 +15,7 @@ public record FileIngestionResult(FileMetadata metadata, List<Document> document
         return new FileIngestionResult(metadata, documents);
     }
 
-    public int documentCont() {
+    public int documentCount() {
         return documents.size();
     }
 }

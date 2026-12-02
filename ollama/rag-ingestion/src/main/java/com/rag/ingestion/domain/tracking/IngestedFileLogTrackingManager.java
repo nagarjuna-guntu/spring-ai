@@ -42,12 +42,6 @@ public class IngestedFileLogTrackingManager {
                 ingestedFileLogMapper.toProcessingEntity(metadata, existing, ingestionRequestId);
 
         ingestedFileLogRepository.save(processingFileLog);
-
-        log.atDebug()
-                .addKeyValue("domain", metadata.domain())
-                .addKeyValue("filePath", metadata.filePath())
-                .addKeyValue("requestId", ingestionRequestId)
-                .log("Marked file tracking record as PROCESSING.");
     }
 
     @Transactional
@@ -64,10 +58,10 @@ public class IngestedFileLogTrackingManager {
         ingestedFileLogRepository.save(completedFileLog);
 
         log.atDebug()
-                .addKeyValue("domain", metadata.domain())
-                .addKeyValue("filePath", metadata.filePath())
-                .addKeyValue("documentCount", documentCount)
-                .log("Marked file tracking record as COMPLETED.");
+                .addKeyValue("domain", completedFileLog.ingestionDomain())
+                .addKeyValue("relativePath", metadata.relativePath())
+                .addKeyValue("totalDocuments", completedFileLog.documentCount())
+                .log("Marked chunk files as COMPLETED.");
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -76,8 +70,24 @@ public class IngestedFileLogTrackingManager {
         Assert.hasText(ingestionRequestId, "Ingestion Request ID can not be null");
         Assert.notNull(throwable, "Exception can not be null");
 
-        return ingestedFileLogRepository.markProcessingFilesFailed(
-                ingestionRequestId, getErrorMessage(throwable));
+        String errorMessage = getErrorMessage(throwable);
+
+        int updatedCount =
+                ingestedFileLogRepository.markProcessingFilesFailed(
+                        ingestionRequestId, errorMessage);
+
+        if (updatedCount > 0) {
+            log.atWarn()
+                    .addKeyValue("ingestionRequestId", ingestionRequestId)
+                    .addKeyValue("updatedCount", updatedCount)
+                    .addKeyValue("reason", errorMessage)
+                    .log("Marked orphaned PROCESSING tracking records as FAILED.");
+        } else {
+            log.atDebug()
+                    .addKeyValue("ingestionRequestId", ingestionRequestId)
+                    .log("No PROCESSING tracking records found to mark as FAILED.");
+        }
+        return updatedCount;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -86,28 +96,34 @@ public class IngestedFileLogTrackingManager {
         Assert.notNull(metadata, "File metadata must not be null");
         Assert.notNull(throwable, "Throwable must not be null");
 
+        String errorMessage = getErrorMessage(throwable);
+
         switch (findExistingFileLog(metadata).orElse(null)) {
             case IngestedFileLog existingFileLog
                     when existingFileLog.ingestionStatus() == IngestionStatus.PROCESSING -> {
                 var failedFileLog =
                         ingestedFileLogMapper.toFailedEntity(
-                                metadata, existingFileLog, getErrorMessage(throwable));
+                                metadata, existingFileLog, errorMessage);
                 ingestedFileLogRepository.save(failedFileLog);
-
-                log.atDebug()
-                        .addKeyValue("domain", metadata.domain())
-                        .addKeyValue("filePath", metadata.filePath())
-                        .log("Marked PROCESSING file tracking record as FAILED.");
             }
-            case IngestedFileLog
-                            _ -> {} // Intentionally ignore if already COMPLETED, already FAILED.
-            case null -> {}
+            case IngestedFileLog fileLog ->
+                    log.atDebug()
+                            .addKeyValue("domain", metadata.domain())
+                            .addKeyValue("relativePath", metadata.relativePath())
+                            .addKeyValue("currentStatus", fileLog.ingestionStatus())
+                            .log(
+                                    "Ignored FAILED/COMPLETED transition because tracking record is not PROCESSING."); // Intentionally ignore if already COMPLETED, already FAILED.
+            case null ->
+                    log.atWarn()
+                            .addKeyValue("domain", metadata.domain())
+                            .addKeyValue("relativePath", metadata.relativePath())
+                            .log("Ignored FAILED transition because no tracking record exists.");
         }
     }
 
     private Optional<IngestedFileLog> findExistingFileLog(FileMetadata metadata) {
         return ingestedFileLogRepository.findByIngestionDomainAndFilePath(
-                metadata.domain(), metadata.filePath());
+                metadata.domain(), metadata.relativePath());
     }
 
     private String getErrorMessage(Throwable throwable) {

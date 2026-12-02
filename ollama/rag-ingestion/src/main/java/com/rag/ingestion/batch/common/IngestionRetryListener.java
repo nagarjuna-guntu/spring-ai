@@ -49,7 +49,9 @@ public class IngestionRetryListener implements RetryListener {
     @Override
     public void onRetryPolicyExhaustion(
             RetryPolicy retryPolicy, Retryable<?> retryable, RetryException exception) {
+
         Throwable rootCause = exception.getCause();
+
         log.atError()
                 .setCause(rootCause)
                 .addKeyValue("operation", retryable.getName())

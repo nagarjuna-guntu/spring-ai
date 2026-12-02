@@ -25,14 +25,48 @@ public class IngestionJobExecutionListener implements JobExecutionListener {
         this.ingestedFileLogTrackingManager = ingestedFileLogTrackingManager;
     }
 
+    private static Throwable getFailure(JobExecution jobExecution, String jobName) {
+
+        List<Throwable> failureExceptions = jobExecution.getAllFailureExceptions();
+
+        return switch (failureExceptions) {
+            case List<Throwable> exceptions when !exceptions.isEmpty() -> exceptions.getFirst();
+            case List<Throwable> _ when jobExecution.getStatus() == BatchStatus.STOPPED ->
+                    new IllegalStateException(
+                            "Ingestion job [%s] was stopped on request.".formatted(jobName));
+            case List<Throwable> _ ->
+                    new IllegalStateException(
+                            "Ingestion job [%s] failed without a recorded exception."
+                                    .formatted(jobName));
+        };
+    }
+
     @Override
     public void afterJob(@NonNull JobExecution jobExecution) {
-
-        if (jobExecution.getStatus() != BatchStatus.FAILED) {
-            return;
-        }
-
         String jobName = jobExecution.getJobInstance().getJobName();
+        String ingestionRequestId =
+                jobExecution.getJobParameters().getString(INGESTION_REQUEST_ID, "N/A");
+
+        switch (jobExecution.getStatus()) {
+            case FAILED, STOPPED, ABANDONED -> handleUnsuccessfulJob(jobExecution, jobName);
+            case COMPLETED ->
+                    log.atDebug()
+                            .addKeyValue("jobName", jobName)
+                            .addKeyValue("jobExecutionId", jobExecution.getId())
+                            .addKeyValue("ingestionRequestId", ingestionRequestId)
+                            .log("Ingestion job completed successfully; no cleanup needed.");
+
+            default ->
+                    log.atWarn()
+                            .addKeyValue("jobName", jobName)
+                            .addKeyValue("jobExecutionId", jobExecution.getId())
+                            .addKeyValue("ingestionRequestId", ingestionRequestId)
+                            .addKeyValue("jobStatus", jobExecution.getStatus())
+                            .log("Ingestion job completed with unexpected status.");
+        }
+    }
+
+    private void handleUnsuccessfulJob(@NonNull JobExecution jobExecution, String jobName) {
 
         switch (jobExecution.getJobParameters().getString(INGESTION_REQUEST_ID)) {
             case String ingestionRequestId when !ingestionRequestId.isBlank() ->
@@ -44,26 +78,28 @@ public class IngestionJobExecutionListener implements JobExecutionListener {
     private void markRemainingFilesFailed(
             JobExecution jobExecution, String jobName, String ingestionRequestId) {
 
-        List<Throwable> failureExceptions = jobExecution.getAllFailureExceptions();
-
-        Throwable failure =
-                switch (failureExceptions) {
-                    case List<Throwable> exceptions when exceptions.isEmpty() ->
-                            new IllegalStateException(
-                                    "Ingestion job [%s] failed without a recorded exception.");
-                    case List<Throwable> exceptions -> exceptions.getFirst();
-                };
+        Throwable failure = getFailure(jobExecution, jobName);
 
         try {
 
             int updatedCount =
                     ingestedFileLogTrackingManager.markProcessingFilesFailed(
                             ingestionRequestId, failure);
-            log.atWarn()
-                    .addKeyValue("jobName", jobName)
-                    .addKeyValue("ingestionRequestId", ingestionRequestId)
-                    .addKeyValue("updatedCount", updatedCount)
-                    .log("Ingestion job failed; marked remaining PROCESSING files as FAILED.");
+
+            if (jobExecution.getStatus() == BatchStatus.STOPPED) {
+                log.atWarn()
+                        .addKeyValue("jobName", jobName)
+                        .addKeyValue("ingestionRequestId", ingestionRequestId)
+                        .addKeyValue("updatedCount", updatedCount)
+                        .log("Ingestion job stopped; marked remaining PROCESSING files as FAILED.");
+            } else {
+                log.atError()
+                        .setCause(failure)
+                        .addKeyValue("jobName", jobName)
+                        .addKeyValue("ingestionRequestId", ingestionRequestId)
+                        .addKeyValue("updatedCount", updatedCount)
+                        .log("Ingestion job failed; marked remaining PROCESSING files as FAILED.");
+            }
 
         } catch (RuntimeException e) {
             // Do not hide the original job failure if tracking cleanup also fails.

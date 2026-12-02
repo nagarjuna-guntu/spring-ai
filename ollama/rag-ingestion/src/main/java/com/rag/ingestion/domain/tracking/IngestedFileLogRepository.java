@@ -30,7 +30,7 @@ public interface IngestedFileLogRepository extends ListCrudRepository<IngestedFi
     default boolean existsUnchangedWithStatus(FileMetadata metadata, IngestionStatus status) {
         return existsByIngestionDomainAndFilePathAndLastModifiedTimeAndFileSizeAndIngestionStatus(
                 metadata.domain(),
-                metadata.filePath(),
+                metadata.relativePath(),
                 metadata.lastModifiedTime(),
                 metadata.fileSize(),
                 status);

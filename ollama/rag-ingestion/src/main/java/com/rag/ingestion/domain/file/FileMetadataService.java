@@ -24,17 +24,17 @@ public class FileMetadataService {
         Assert.notNull(rootDirectory, "Root directory must not be null");
         Assert.notNull(file, "File path must not be null");
 
-        Path normalizedRoot = rootDirectory.toAbsolutePath().normalize();
-        Path normalizedFile = file.toAbsolutePath().normalize();
+        Path normalizedAbsoluteRoot = rootDirectory.toAbsolutePath().normalize();
+        Path normalizedAbsoluteFile = file.toAbsolutePath().normalize();
 
         Assert.isTrue(
-                normalizedFile.startsWith(normalizedRoot),
+                normalizedAbsoluteFile.startsWith(normalizedAbsoluteRoot),
                 () ->
                         "File [%s] is outside the configured root directory [%s]"
-                                .formatted(normalizedFile, normalizedRoot));
+                                .formatted(normalizedAbsoluteFile, normalizedAbsoluteRoot));
         try {
-            BasicFileAttributes fileAttributes = readFileAttributes(normalizedFile);
-            String relativePath = toRelativePath(normalizedRoot, normalizedFile);
+            BasicFileAttributes fileAttributes = readFileAttributes(normalizedAbsoluteFile);
+            String relativePath = toRelativePath(normalizedAbsoluteRoot, normalizedAbsoluteFile);
             Instant lastModifiedTimeAt =
                     fileAttributes.lastModifiedTime().toInstant().truncatedTo(ChronoUnit.MICROS);
 
@@ -43,24 +43,27 @@ public class FileMetadataService {
                     relativePath,
                     lastModifiedTimeAt,
                     fileAttributes.size(),
-                    normalizedFile);
+                    normalizedAbsoluteFile);
 
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to read file metadata: " + file, exception);
         }
     }
 
-    private BasicFileAttributes readFileAttributes(Path normalizedFile) throws IOException {
+    private BasicFileAttributes readFileAttributes(Path normalizedAbsoluteFile) throws IOException {
         BasicFileAttributes fileAttributes =
-                Files.readAttributes(normalizedFile, BasicFileAttributes.class);
+                Files.readAttributes(normalizedAbsoluteFile, BasicFileAttributes.class);
         Assert.isTrue(
                 fileAttributes.isRegularFile(),
-                () -> "[%s] is not a regular file.".formatted(normalizedFile));
+                () -> "[%s] is not a regular file.".formatted(normalizedAbsoluteFile));
 
         return fileAttributes;
     }
 
-    private String toRelativePath(Path normalizedRoot, Path normalizedFile) {
-        return normalizedRoot.relativize(normalizedFile).toString().replace("\\", "/");
+    private String toRelativePath(Path normalizedAbsoluteRoot, Path normalizedAbsoluteFile) {
+        return normalizedAbsoluteRoot
+                .relativize(normalizedAbsoluteFile)
+                .toString()
+                .replace("\\", "/");
     }
 }

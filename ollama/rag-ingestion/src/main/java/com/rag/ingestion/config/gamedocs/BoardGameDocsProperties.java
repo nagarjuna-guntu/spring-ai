@@ -1,15 +1,21 @@
 package com.rag.ingestion.config.gamedocs;
 
+import com.rag.ingestion.config.common.DecisionFilterProperties;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.util.Assert;
+import org.springframework.boot.context.properties.bind.Name;
+import org.springframework.validation.annotation.Validated;
 
 import java.nio.file.Path;
 
 @ConfigurationProperties(prefix = "app.ingestion.board-game-docs")
-public record BoardGameDocsProperties(Path inputDirectory, int chunkSize, long skipLimit) {
-    public BoardGameDocsProperties {
-        Assert.notNull(inputDirectory, "inputDirectory must not be null.");
-        Assert.isTrue(chunkSize >= 0, "chunkSize must be a positive.");
-        Assert.isTrue(skipLimit >= 0, "skipLimit must be positive.");
-    }
-}
+@Validated
+public record BoardGameDocsProperties(
+        @NotNull(message = "inputDirectory must not be null.") Path inputDirectory,
+        @Positive(message = "chunkSize must be a positive.") int chunkSize,
+        @Positive(message = "skipLimit must be positive.") long skipLimit,
+        @Name("decision-filter") @Valid @NotNull DecisionFilterProperties decisionFilter) {}
