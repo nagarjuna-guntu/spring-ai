@@ -28,21 +28,25 @@ public class HybridDocumentRetriever implements DocumentRetriever {
     private final VectorStore vectorStore;
     private final LuceneSearchService luceneSearch;
     private final LuceneFilterQueryMapper luceneFilterQueryMapper;
-    private final int topK;
+    private final int searchTopK;
+    private final int fusionTopK;
 
     public HybridDocumentRetriever(
             VectorStore vectorStore,
             LuceneSearchService luceneSearch,
             LuceneFilterQueryMapper luceneFilterQueryMapper,
-            int topK) {
+            int searchTopK,
+            int fusionTopK) {
 
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore must not be null");
         this.luceneSearch = Objects.requireNonNull(luceneSearch, "luceneSearch must not be null");
         this.luceneFilterQueryMapper =
                 Objects.requireNonNull(
                         luceneFilterQueryMapper, "luceneFilterQueryMapper must not be null");
-        Assert.isTrue(topK > 0, "topK must be greater than zero");
-        this.topK = topK;
+        Assert.isTrue(searchTopK > 0, "topK must be greater than zero");
+        Assert.isTrue(fusionTopK > 0, "fusedTopK must be greater than zero");
+        this.searchTopK = searchTopK;
+        this.fusionTopK = fusionTopK;
     }
 
     private static List<String> documentIds(List<Document> docs) {
@@ -61,11 +65,11 @@ public class HybridDocumentRetriever implements DocumentRetriever {
                 .addKeyValue("queryText", query.text())
                 .addKeyValue("filter", filter)
                 .addKeyValue("luceneFilter", luceneFilter.toString())
-                .addKeyValue("topK", topK)
+                .addKeyValue("topK", searchTopK)
                 .log("Starting hybrid document retrieval.");
 
         List<List<Document>> result = searchBackends(query.text(), filter, luceneFilter);
-        List<Document> fusedWithRrf = fuseWithRrf(result, topK);
+        List<Document> fusedWithRrf = fuseWithRrf(result, fusionTopK);
 
         int vectorHits = result.get(0).isEmpty() ? 0 : result.get(0).size();
         int luceneHits = result.get(1).isEmpty() ? 0 : result.get(1).size();
@@ -122,7 +126,7 @@ public class HybridDocumentRetriever implements DocumentRetriever {
 
     private List<Document> luceneSearch(
             String queryText, org.apache.lucene.search.Query luceneFilter) {
-        List<Document> docs = luceneSearch.search(queryText, topK, luceneFilter);
+        List<Document> docs = luceneSearch.search(queryText, searchTopK, luceneFilter);
         log.atDebug()
                 .addKeyValue("backend", "lucene")
                 .addKeyValue("hitCount", docs.size())
@@ -148,15 +152,15 @@ public class HybridDocumentRetriever implements DocumentRetriever {
     }
 
     private SearchRequest buildSearchRequest(String queryText, Filter.@Nullable Expression filter) {
-        var builder = SearchRequest.builder().query(queryText).topK(topK);
+        var builder = SearchRequest.builder().query(queryText).topK(searchTopK);
         if (filter != null) {
             builder.filterExpression(filter);
         }
         return builder.build();
     }
 
-    private List<Document> fuseWithRrf(List<List<Document>> rankedLists, int topK) {
-        List<Document> fusedResult = ReciprocalRankFusion.fuse(rankedLists, topK);
+    private List<Document> fuseWithRrf(List<List<Document>> rankedLists, int fusionTopK) {
+        List<Document> fusedResult = ReciprocalRankFusion.fuse(rankedLists, fusionTopK);
         log.atDebug()
                 .addKeyValue("result", "fused")
                 .addKeyValue("resultCount", fusedResult.size())

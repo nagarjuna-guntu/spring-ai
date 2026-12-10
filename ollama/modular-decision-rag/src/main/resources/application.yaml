@@ -58,7 +58,8 @@ app:
         number-of-queries: 1
         include-original: true
       retrieval:
-        retriever-top-k: 4
+        search-top-k: 10
+        fusion-top-k: 6
         joiner-top-k: 3 # currently not using for joiner
       decision-filter:
         drop-docs-on-fail: false
@@ -73,7 +74,7 @@ app:
       decision-reranker:
         concurrency-limit: 2
         enable-virtual-threads: true
-        minimum-score: 0.50
+        minimum-score: 0.45
         top-k: 3
         timeout: 2
         question:
@@ -88,8 +89,9 @@ app:
         number-of-queries: 1
         include-original: true
       retrieval:
-        retriever-top-k: 5
-        joiner-top-k: 6 # not using
+        search-top-k: 8
+        fusion-top-k: 4
+        joiner-top-k: 4 # not using
       decision-filter:
         drop-docs-on-fail: false
         concurrency-limit: 2
@@ -103,7 +105,7 @@ app:
       decision-reranker:
         concurrency-limit: 2
         enable-virtual-threads: true
-        minimum-score: 0.50
+        minimum-score: 0.45
         top-k: 4
         timeout: 2
         question:

@@ -98,7 +98,8 @@ public class BoardGameRagAdvisorConfig {
                 boardGameVectorStore,
                 boardGameLuceneSearch,
                 filterQueryMapper,
-                retrievalProps.retrieverTopK());
+                retrievalProps.searchTopK(),
+                retrievalProps.fusionTopK());
     }
 
     @Bean("boardGameDecisionFilter")

@@ -85,7 +85,11 @@ public class SpringDocsRagAdvisorConfig {
             LuceneFilterQueryMapper filterQueryMapper) {
         var retrieverProps = ragProps.retrieval();
         return new HybridDocumentRetriever(
-                vectorStore, luceneSearch, filterQueryMapper, retrieverProps.retrieverTopK());
+                vectorStore,
+                luceneSearch,
+                filterQueryMapper,
+                retrieverProps.searchTopK(),
+                retrieverProps.fusionTopK());
     }
 
     @Bean("springDocsDecisionFilter")

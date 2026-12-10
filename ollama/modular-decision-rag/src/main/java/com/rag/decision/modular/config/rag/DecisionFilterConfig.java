@@ -1,5 +1,7 @@
 package com.rag.decision.modular.config.rag;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
 import org.springframework.ai.rag.postretrieval.document.DecisionDocumentFilter;
@@ -10,7 +12,7 @@ public record DecisionFilterConfig(
         @Positive @DefaultValue("4") int concurrencyLimit,
         @DefaultValue("false") boolean enableVirtualThreads,
         @Positive @DefaultValue("2") long timeout,
-        RagQueryProperties.PolicyConfig policy) {
+        @Valid @NotNull PolicyConfig policy) {
 
     public DecisionDocumentFilter.Policy toDecisionPolicy() {
         return new DecisionDocumentFilter.Policy(
