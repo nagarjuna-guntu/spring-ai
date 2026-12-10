@@ -1,0 +1,60 @@
+# Dual-Domain Spring Batch Hybrid RAG Ingestion Pipeline
+
+A local-first, fault-tolerant **Spring Batch ETL ingestion service** (`rag-ingestion`, port `4040`) built with **Java**,
+**Spring Boot**, **Spring Batch**, and **Spring AI** that ingests **Spring Boot Documentation** (`SPRING_BOOT_DOCS`) and
+**Board Game Rules** (`BOARD_GAME_RULES`) into isolated **PostgreSQL `pgvector`** tables and **Apache Lucene** lexical
+indexes[cite: 1, 22].
+
+---
+
+## Architecture
+
+Save the architecture diagram as `docs/images/architecture.png` in your repository so GitHub renders it automatically
+below:
+
+![Modular Decision RAG Architecture](docs/images/RAG_Ingestion_Spring_Batch.png)
+
+---
+
+## Key Features & Pipeline Design
+
+* **REST Job Control Endpoints:**
+    * Start a job: `POST http://localhost:4040/api/ingestion/jobs` with payload
+      `{"ingestionType": "SPRING_BOOT_DOCS" | "BOARD_GAME_RULES", "requestLabel": "..."}`[cite: 21, 22].
+    * Stop a running job: `POST http://localhost:4040/api/ingestion/jobs/stop` with payload
+      `{"ingestionType": "SPRING_BOOT_DOCS" | "BOARD_GAME_RULES", "reason": "..."}`[cite: 21, 22].
+* **Incremental Fingerprint Tracking (`ingested_file_log`):**
+    * `IngestedFileLogTrackingService` checks file fingerprints (`file_path`, `last_modified_time`, `file_size`) and
+      `IngestionStatus` (`PROCESSING`, `COMPLETED`, `FAILED`) in PostgreSQL so `ItemReader`s only emit new or modified
+      files[cite: 12, 13, 15, 20, 21].
+* **Dual-Domain ETL Lanes:**
+    * **Spring Boot Docs (`SPRING_BOOT_DOCS`):** Reads `.pdf`, `.docx`, `.txt`, and `.adoc` files via
+      `TikaDocumentReader`, splits with `TokenTextSplitter`, runs `DocumentDecisionFilterItemProcessor` (`yes_no` filter
+      via local Ollama `d1-omni:600m` using `StructuredTaskScope` virtual threads and `@ConcurrencyLimit(1)`), and
+      writes chunks to `public.spring_doc_vectors` and Lucene (`.../lucene/spring-docs`)[cite: 1, 4, 5, 22].
+    * **Board Game Rules (`BOARD_GAME_RULES`):** Reads rulebook files, runs `DocumentDecisionFilterItemProcessor`
+      (`yes_no` filter via `d1-omni:600m` with `score` omitted so edge-case rules are not penalized), and writes chunks
+      to `public.board_game_vectors` and Lucene (`.../lucene/board-games`)[cite: 1, 21, 22].
+* **Resilience, Retries & Lifecycle Listeners:**
+    * Configured with step-level `RetryPolicy` (`IngestionRetryListener`), `SkipPolicy`, `IngestionTrackingListener`
+      (`beforeProcess` -> `PROCESSING`, `afterWrite` -> `COMPLETED`, `onSkip` -> `FAILED`), and
+      `IngestionJobExecutionListener` (cleans up remaining `PROCESSING` records to `FAILED` on `STOPPED`, `FAILED`, or
+      `ABANDONED` jobs)[cite: 9, 14, 17, 18, 19, 21].
+* **Observability & Telemetry:**
+    * Exposes `/actuator/health`, `/actuator/info`, and `/actuator/metrics` along with Micrometer timers/counters and
+      OpenTelemetry OTLP logs, traces, and metrics (`http://localhost:4318`) for the Grafana LGTM
+      stack[cite: 1, 4, 7, 21, 22].
+
+---
+
+## API Examples
+
+### Start a Job (`BOARD_GAME_RULES`)
+
+```bash
+curl -X POST http://localhost:4040/api/ingestion/jobs \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ingestionType": "BOARD_GAME_RULES",
+    "requestLabel": "game-rules"
+  }'
