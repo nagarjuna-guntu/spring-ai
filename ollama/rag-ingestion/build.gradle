@@ -58,6 +58,19 @@ dependencyManagement {
     }
 }
 
+tasks.compileJava {
+    options.compilerArgs += ['--enable-preview']
+}
+
+tasks.compileTestJava {
+    options.compilerArgs += ['--enable-preview']
+}
+
 tasks.test {
     useJUnitPlatform()
+    jvmArgs = ['--enable-preview', '--enable-native-access=ALL-UNNAMED']
+}
+
+tasks.bootRun {
+    jvmArgs = ['--enable-preview', '--enable-native-access=ALL-UNNAMED']
 }

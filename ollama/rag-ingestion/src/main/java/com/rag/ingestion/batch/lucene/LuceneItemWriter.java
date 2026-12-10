@@ -5,6 +5,7 @@ import com.rag.ingestion.domain.file.FileIngestionResult;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.StringField;
@@ -39,6 +40,10 @@ public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
 
         Assert.notNull(indexWriter, "IndexWriter must not be null");
         Assert.notNull(documentMapper, "DocumentMapper must not be null");
+        Assert.isInstanceOf(
+                StandardAnalyzer.class,
+                indexWriter.getConfig().getAnalyzer(),
+                "IndexWriter must use StandardAnalyzer to match LuceneSearchService");
 
         this.indexWriter = indexWriter;
         this.documentMapper = documentMapper;
@@ -54,6 +59,7 @@ public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
             indexFile(fileIngestionResult);
         }
 
+        indexWriter.flush();
         indexWriter.commit();
 
         log.atDebug()
@@ -85,8 +91,10 @@ public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
                 () ->
                         "All chunks must belong to the same source file. Expected [%s], found [%s]"
                                 .formatted(expectedSourceId, actualSourceId));
+
         String content = sourceDocument.getText();
         Assert.hasText(content, "Document content cannot be empty");
+
         var luceneDocument = new Document();
         luceneDocument.add(new StringField(DOCUMENT_ID, sourceDocument.getId(), Field.Store.YES));
         luceneDocument.add(new TextField(CONTENT, content, Field.Store.YES));
@@ -99,6 +107,7 @@ public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
 
     private void addMetadataFields(
             Document luceneDocument, Map<String, @Nullable Object> metadata) {
+
         metadata.forEach((key, value) -> {
             if (value != null && !RESERVED_FIELDS.contains(key)) {
                 luceneDocument.add(new StringField(key, value.toString(), Field.Store.YES));

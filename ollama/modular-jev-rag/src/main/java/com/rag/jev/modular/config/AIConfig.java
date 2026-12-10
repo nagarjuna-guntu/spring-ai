@@ -1,18 +1,22 @@
 package com.rag.jev.modular.config;
 
-import org.springaicommunity.typesafe.TypeSafeClient;
-import org.springaicommunity.typesafe.rag.JevDocumentFilter;
-import org.springaicommunity.typesafe.rag.JevDocumentReranker;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientBuilderCustomizer;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.VectorStoreChatMemoryAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.decision.DecisionModel;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugmenter;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentFilter;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentReranker;
 import org.springframework.ai.rag.preretrieval.query.expansion.MultiQueryExpander;
 import org.springframework.ai.rag.preretrieval.query.transformation.RewriteQueryTransformer;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -32,8 +36,13 @@ public class AIConfig {
     }
 
     @Bean
-    ChatClientBuilderCustomizer addChatMemory(VectorStoreChatMemoryAdvisor chatMemoryAdvisor) {
-        return builder -> builder.defaultAdvisors(chatMemoryAdvisor);
+    ChatClientBuilderCustomizer addSessionMemory(SessionService sessionService) {
+        return builder -> builder.defaultAdvisors(SessionAdvisors.builder(sessionService).build());
+    }
+
+    @Bean
+    SessionRepository sessionRepository() {
+        return InMemorySessionRepository.builder().build();
     }
 
     @Bean
@@ -52,24 +61,18 @@ public class AIConfig {
             VectorStoreDocumentRetriever vectorStoreDocumentRetriever,
             RewriteQueryTransformer rewriteQueryTransformer,
             MultiQueryExpander multiQueryExpander,
-            TypeSafeClient typeSafeClient,
+            DecisionModel decisionModel,
             TaskExecutor taskExecutor) {
         return RetrievalAugmentationAdvisor.builder()
                 .queryTransformers(rewriteQueryTransformer)
                 .queryExpander(multiQueryExpander)
                 .documentRetriever(vectorStoreDocumentRetriever)
                 .documentPostProcessors(
-                        JevDocumentFilter.builder(typeSafeClient).build(),
-                        JevDocumentReranker.builder(typeSafeClient).topK(2).build())
+                        DecisionDocumentFilter.builder(decisionModel).build(),
+                        DecisionDocumentReranker.builder(decisionModel).topK(2).build())
                 .queryAugmenter(ContextualQueryAugmenter.builder().allowEmptyContext(true).build())
                 .taskExecutor(taskExecutor)
                 .build();
-    }
-
-    @Bean
-    VectorStoreChatMemoryAdvisor chatMemoryAdvisor(
-            @Qualifier("chatMemoryVectorStore") VectorStore vectorStore) {
-        return VectorStoreChatMemoryAdvisor.builder(vectorStore).build();
     }
 
     @Bean

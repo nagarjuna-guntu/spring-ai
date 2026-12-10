@@ -1,0 +1,25 @@
+app:
+  ingestion:
+    board-game-docs:
+      decision-filter:
+        yes-no:
+          question-text: >-
+            Does this text contain any gameplay rules, setup steps, mechanics, turn structure, examples, edge cases, or scoring information?
+          when-yes: >-
+            The text mentions or explains any rule, mechanic, setup step, player action, card/token/resource effect, phase, example, clarification, or scoring rule—even if brief or partial.
+          when-no: >-
+            The text is purely front/back-matter noise such as a title/cover page, table of contents, index, credits, copyright/legal notice, publisher/promo blurb, or a bare component list without rules.
+        choice:
+          question-text: >-
+            Which section of the board game rulebook does this passage belong to?
+          options:
+            setup: >-
+              Initial game preparation, board layout, starting resources, opening hands, or player role assignment before turn one.
+            turn_actions: >-
+              Turn order, round phases, standard player actions, movement rules, resource spending, trading, or combat resolution.
+            special_rules: >-
+              Specific card, tile, or faction abilities, status effects, edge-case exceptions, and overrides to standard rules.
+            scoring_endgame: >-
+              End-of-game triggers, final round procedures, victory point calculation, tie-breakers, and winning conditions.
+            overview_components: >-
+              Game theme, objective summary, component inventory lists, iconography glossaries, solo or 2-player variants, and quick references.

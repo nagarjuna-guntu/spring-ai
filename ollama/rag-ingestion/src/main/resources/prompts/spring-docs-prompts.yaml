@@ -1,0 +1,38 @@
+app:
+  ingestion:
+    spring-docs:
+      decision-filter:
+        yes-no:
+          question-text: >-
+            Does this passage contain useful Spring Boot technical documentation?
+          when-yes: >-
+            The passage explains Spring Boot features, configuration properties, annotations, auto-configuration, APIs, or code usage.
+          when-no: >-
+            The passage is only navigation breadcrumbs, version footers, empty headings, copyright notices, or a bare list of links.
+        choice:
+          question-text: >-
+            What is the primary content of this Spring Boot documentation passage?
+          options:
+            concept: >-
+              Conceptual prose explaining architecture, lifecycle, design principles, or internal behavior without code or properties.
+            configuration: >-
+              Configuration keys, application.properties or application.yml examples, environment variables, or property tables.
+            code_guide: >-
+              Production Java or Kotlin code, annotations, bean wiring, or Maven and Gradle dependency snippets.
+            operations_testing: >-
+              Testing utilities (@SpringBootTest), Actuator features (endpoints, auditing, metrics, health, tracing), packaging, or deployment.
+            other: >-
+              Release notes, migration guides, table of contents, navigation links, or copyright/version notices.
+        score:
+          question-text: >-
+            How self-contained and detailed is this passage as a technical reference?
+          levels:
+            - label: "low"
+              description: >-
+                Brief mention, partial table row, or short snippet that depends heavily on surrounding context.
+            - label: "medium"
+              description: >-
+                Clear explanation of a specific feature, property, or behavior.
+            - label: "high"
+              description: >-
+                Comprehensive, self-contained reference with thorough explanation, properties, or runnable code.

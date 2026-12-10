@@ -1,0 +1,1 @@
+The passage is from a different game, describes a different phase of play, or only mentions the game component without stating the rule.

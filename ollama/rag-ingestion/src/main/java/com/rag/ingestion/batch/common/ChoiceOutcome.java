@@ -9,7 +9,7 @@ import org.springframework.ai.decision.answer.*;
 public record ChoiceOutcome(boolean passed, @Nullable String value, @Nullable Double probability) {
     public static final ChoiceOutcome NONE = new ChoiceOutcome(false, null, null);
 
-    public static ChoiceOutcome evaluate(DecisionResponse response, DocumentDecisionPolicy policy) {
+    public static ChoiceOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
 
         return policy.isChoiceDecisionEnabled()
                 ? fromAnswer(

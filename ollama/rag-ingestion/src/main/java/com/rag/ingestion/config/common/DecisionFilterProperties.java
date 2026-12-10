@@ -30,8 +30,8 @@ public record DecisionFilterProperties(
     public record ScoreProps(
             @DefaultValue("true") boolean enabled,
             @NotBlank String questionText,
-            @Size(min = 2, message = "ScoreQuestion requires at least 2 levels.") @Valid
-                    List<ScoreLevelProps> levels) {
+            @Size(min = 2, message = "ScoreQuestion requires at least 2 levels.")
+                    List<@Valid ScoreLevelProps> levels) {
 
         public record ScoreLevelProps(@NotBlank String label, @Nullable String description) {}
     }

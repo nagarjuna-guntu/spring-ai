@@ -23,11 +23,4 @@ public class VectorStoreConfig {
                 .build();
     }
 
-    @Bean("chatMemoryVectorStore")
-    VectorStore chatMemoryVectorStore(QdrantClient qdrantClient, EmbeddingModel embeddingModel) {
-        return QdrantVectorStore.builder(qdrantClient, embeddingModel)
-                .collectionName("chat-memory")
-                .initializeSchema(true)
-                .build();
-    }
 }

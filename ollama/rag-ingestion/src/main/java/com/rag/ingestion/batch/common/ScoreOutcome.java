@@ -9,7 +9,7 @@ import org.springframework.ai.decision.answer.*;
 public record ScoreOutcome(boolean passed, @Nullable Double value, @Nullable Integer nearestLevel) {
     public static final ScoreOutcome NONE = new ScoreOutcome(false, null, null);
 
-    public static ScoreOutcome evaluate(DecisionResponse response, DocumentDecisionPolicy policy) {
+    public static ScoreOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
         return policy.isScoreDecisionEnabled()
                 ? fromAnswer(response.getAnswer(DocumentDecisionPolicy.SCORE_KEY))
                 : NONE;

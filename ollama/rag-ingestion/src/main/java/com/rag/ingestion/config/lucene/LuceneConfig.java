@@ -24,7 +24,7 @@ public class LuceneConfig {
     }
 
     @Bean(destroyMethod = "close")
-    public Analyzer luceneAnalyzer() {
+    public StandardAnalyzer luceneAnalyzer() {
         return new StandardAnalyzer();
     }
 
@@ -36,7 +36,8 @@ public class LuceneConfig {
 
     @Bean(name = "boardGameLuceneIndexWriter", destroyMethod = "close")
     public IndexWriter boardGameLuceneIndexWriter(
-            @Qualifier("boardGameLuceneDirectory") Directory directory, Analyzer luceneAnalyzer)
+            @Qualifier("boardGameLuceneDirectory") Directory directory,
+            StandardAnalyzer luceneAnalyzer)
             throws IOException {
         return createIndexWriter(directory, luceneAnalyzer);
     }
@@ -49,7 +50,8 @@ public class LuceneConfig {
 
     @Bean(name = "springDocsLuceneIndexWriter", destroyMethod = "close")
     public IndexWriter springDocsLuceneIndexWriter(
-            @Qualifier("springDocsLuceneDirectory") Directory directory, Analyzer luceneAnalyzer)
+            @Qualifier("springDocsLuceneDirectory") Directory directory,
+            StandardAnalyzer luceneAnalyzer)
             throws IOException {
         return createIndexWriter(directory, luceneAnalyzer);
     }
@@ -57,7 +59,6 @@ public class LuceneConfig {
     private Directory createDirectory(Path indexPath) throws IOException {
         Path normalizedPath = indexPath.toAbsolutePath().normalize();
         Files.createDirectories(normalizedPath);
-
         return FSDirectory.open(normalizedPath);
     }
 
@@ -65,7 +66,9 @@ public class LuceneConfig {
             throws IOException {
         IndexWriterConfig config =
                 new IndexWriterConfig(luceneAnalyzer)
-                        .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND);
+                        .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
+                        .setRAMBufferSizeMB(64.0) // Adjust RAM buffer size as needed
+                        .setCommitOnClose(true);
         return new IndexWriter(directory, config);
     }
 }

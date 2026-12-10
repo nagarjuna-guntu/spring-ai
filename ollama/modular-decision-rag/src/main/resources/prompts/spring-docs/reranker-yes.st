@@ -1,0 +1,1 @@
+The passage explains the exact Spring Boot annotation, property, configuration behavior, or code pattern needed to solve or understand the query.

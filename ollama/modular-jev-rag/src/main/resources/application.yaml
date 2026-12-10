@@ -18,16 +18,22 @@ spring.ai:
     chat.options.model: llama3.2
     embedding.options.model: nomic-embed-text-v2-moe
     init.pull-model-strategy: when_missing
+  model:
+    decision: systemone
+  systemone:
+    base-url: http://localhost:11434
+    model: tev1:0.8b
+    api-key: ollama
   vectorstore:
     qdrant:
       host: localhost
       port: 6334
       initialize-schema: true
       collection-name: game-rules
-  typesafe:
-    base-url: http://localhost:11434
-    model: tev1:0.8b
-    api-key: local
+  #typesafe:
+  #  base-url: http://localhost:11434
+  #  model: tev1:0.8b
+  #  api-key: local
 
 logging.level:
   org.springframework.ai: DEBUG

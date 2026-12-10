@@ -1,0 +1,1 @@
+The passage explicitly defines the rule, setup count, mechanics, turn action, exception, constraints, or scoring condition asked about in the query.

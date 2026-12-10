@@ -7,8 +7,8 @@ import com.rag.jev.modular.web.Question;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -28,16 +28,14 @@ public class BoardGameService {
         this.promptTemplateResource = promptTemplateResource;
     }
 
-    public Answer askQuestion(Question question, String chatId) {
+    public Answer askQuestion(Question question, String sessionId) {
 
         String gameTitleFilterExpression = vectorStoreFilter(question);
 
         log.info("askQuestion gameTitleFilterExpression: [{}]", gameTitleFilterExpression);
 
         Map<String, Object> advisorParams =
-                Map.of(
-                        VectorStoreDocumentRetriever.FILTER_EXPRESSION, gameTitleFilterExpression,
-                        ChatMemory.CONVERSATION_ID, chatId);
+                Map.of(VectorStoreDocumentRetriever.FILTER_EXPRESSION, gameTitleFilterExpression);
 
         return chatClient
                 .prompt()
@@ -46,7 +44,8 @@ public class BoardGameService {
                                 .text(promptTemplateResource.get("system"))
                                 .param("gameTitle", question.gameTitle()))
                 .user(question.question())
-                .advisors(advisorSpec -> advisorSpec.params(advisorParams))
+                .advisors(spec -> spec.params(advisorParams))
+                .advisors(SessionAdvisors.session(sessionId))
                 .call()
                 .entity(Answer.class, spec -> spec.useProviderStructuredOutput().validateSchema());
     }

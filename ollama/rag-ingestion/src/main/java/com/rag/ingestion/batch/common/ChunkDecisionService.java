@@ -1,0 +1,121 @@
+package com.rag.ingestion.batch.common;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+
+import lombok.extern.slf4j.Slf4j;
+
+import org.jspecify.annotations.NullMarked;
+import org.springframework.ai.decision.DecisionResponse;
+import org.springframework.ai.document.Document;
+import org.springframework.core.NestedExceptionUtils;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+
+@NullMarked
+@Slf4j
+public class ChunkDecisionService {
+    private final DecisionModelClient decisionModelClient;
+    private final DocumentMapper documentMapper;
+    private final Timer decisionCallTimer;
+
+    public ChunkDecisionService(
+            DecisionModelClient decisionModelClient,
+            DocumentMapper documentMapper,
+            String domainTag,
+            MeterRegistry meterRegistry) {
+        this.decisionModelClient =
+                Objects.requireNonNull(decisionModelClient, "decisionModelClient must not be null");
+        this.documentMapper =
+                Objects.requireNonNull(documentMapper, "documentMapper must not be null");
+        Objects.requireNonNull(domainTag, "domainTag must not be null");
+        Objects.requireNonNull(meterRegistry, "meterRegistry must not be null");
+
+        this.decisionCallTimer =
+                Timer.builder("rag.ingestion.chunk.decision.duration")
+                        .description("Time spent evaluating chunk decision via DecisionModel")
+                        .tag("domain", domainTag)
+                        .register(meterRegistry);
+    }
+
+    @SuppressWarnings("preview")
+    public List<Document> decide(List<Document> originalDocuments, DocumentDecisionPolicy policy) {
+        Objects.requireNonNull(originalDocuments, "documents must not be null");
+        Objects.requireNonNull(policy, "policy must not be null");
+
+        if (originalDocuments.isEmpty()) {
+            return List.of();
+        }
+
+        if (originalDocuments.size() == 1) {
+            ChunkDecision decision = decideChunk(originalDocuments.getFirst(), policy);
+            return switch (decision) {
+                case ChunkDecision.Accepted(var document) -> List.of(document);
+                case ChunkDecision.Rejected _ -> List.of();
+            };
+        }
+
+        try (var scope =
+                StructuredTaskScope.open(
+                        StructuredTaskScope.Joiner.<ChunkDecision>allSuccessfulOrThrow())) {
+            originalDocuments.forEach(document -> scope.fork(() -> decideChunk(document, policy)));
+            List<ChunkDecision> decisions = scope.join();
+            return decisions.stream()
+                    .<Document>mapMulti((decision, downstream) -> {
+                        if (decision instanceof ChunkDecision.Accepted(var document)) {
+                            downstream.accept(document);
+                        }
+                    })
+                    .toList();
+        } catch (ExecutionException executionException) {
+            Throwable cause = NestedExceptionUtils.getMostSpecificCause(executionException);
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException("Chunk decision evaluation failed.", cause);
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(
+                    "Interrupted while executing chunk decisions.", interruptedException);
+        }
+    }
+
+    private ChunkDecision decideChunk(Document originalDocument, DocumentDecisionPolicy policy) {
+        return switch (originalDocument.getText()) {
+            case null -> ChunkDecision.rejected(ChunkDecision.RejectionReason.BLANK_TEXT);
+            case String text when text.isBlank() ->
+                    ChunkDecision.rejected(ChunkDecision.RejectionReason.BLANK_TEXT);
+            case String text -> askDecision(originalDocument, text, policy);
+        };
+    }
+
+    private ChunkDecision askDecision(
+            Document original, String text, DocumentDecisionPolicy policy) {
+
+        DecisionResponse decisionResponse =
+                decisionCallTimer.record(
+                        () -> decisionModelClient.decide(text, policy.questions()));
+
+        DocumentDecisionOutcome decisionOutcome =
+                DocumentDecisionOutcome.from(decisionResponse, policy);
+
+        return switch (decisionOutcome) {
+            case DocumentDecisionOutcome decision when decision.isAccepted() -> {
+                var enrichedDocument =
+                        documentMapper.enrichWithDecisionOutcomeMetaData(original, decisionOutcome);
+                yield ChunkDecision.accepted(enrichedDocument);
+            }
+            case DocumentDecisionOutcome decision -> {
+                log.atDebug()
+                        .addKeyValue("yesNoProbability", decision.yesNo().probability())
+                        .addKeyValue("refusalReason", decision.refusalReason())
+                        .log("Dropped document chunk during decision evaluation.");
+
+                yield ChunkDecision.rejected(ChunkDecision.RejectionReason.BELOW_THRESHOLD);
+            }
+        };
+    }
+}

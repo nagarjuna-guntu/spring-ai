@@ -22,16 +22,23 @@ services:
       - "9042:9042"
 
   board-postgres:
-    image: 'pgvector/pgvector:pg17'
+    image: 'pgvector/pgvector:pg18'
     container_name: 'board-postgres'
+    shm_size: 512mb
     environment:
       - 'POSTGRES_PASSWORD=secret'
       - 'POSTGRES_USER=user'
       - 'POSTGRES_DB=postgres' # Default DB needed for the script to start
     volumes:
       - ./postgresql/init.sh:/docker-entrypoint-initdb.d/init.sh   #- ./postgresql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - board_pgdata:/var/lib/postgresql # Postgres 18 volume path
     ports:
       - '5432:5432'
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d rag_ingestion"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # huggingface reranking text model
   board-tei-reranker:
@@ -68,7 +75,24 @@ services:
       ADMINER_DEFAULT_SERVER: 'board-postgres'
     depends_on:
       - 'board-postgres'
-    restart: unless-stopped    
+    restart: unless-stopped  
+
+  # DbGate Lightweight DB Viewer Service
+  board-dbgate:
+    image: 'dbgate/dbgate:alpine'
+    container_name: 'board-dbgate'
+    ports:
+      - '8083:3000'
+    environment:
+      CONNECTIONS: 'board-postgres'
+      LABEL_board-postgres: 'Board PgVector'
+      SERVER_board-postgres: 'board-postgres'
+      USER_board-postgres: 'user'
+      PASSWORD_board-postgres: 'secret'
+      ENGINE_board-postgres: 'postgres@dbgate-plugin-postgres'
+    depends_on:
+      - 'board-postgres'
+    restart: unless-stopped  
     
   grafana-lgtm:
     image: 'grafana/otel-lgtm:latest'
@@ -76,4 +100,6 @@ services:
     ports:
       - '3000:3000'
       - '4317:4317'
-      - '4318:4318'    
+      - '4318:4318'  
+volumes:
+  board_pgdata:  

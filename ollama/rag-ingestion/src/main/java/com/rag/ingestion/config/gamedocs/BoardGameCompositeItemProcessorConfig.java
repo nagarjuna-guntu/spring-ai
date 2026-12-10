@@ -1,9 +1,9 @@
 package com.rag.ingestion.config.gamedocs;
 
 import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessor;
+import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessorFactory;
 import com.rag.ingestion.batch.gamedocs.BoardGameDocumentItemProcessor;
 import com.rag.ingestion.batch.gamedocs.BoardGameFile;
-import com.rag.ingestion.config.common.DocumentDecisionFilterItemProcessorFactory;
 import com.rag.ingestion.domain.file.FileIngestionResult;
 
 import org.springframework.batch.infrastructure.item.support.CompositeItemProcessor;

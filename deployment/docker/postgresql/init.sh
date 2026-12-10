@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# 1. Create Both Databases (Connects to default maintenance DB first)
+# 1. Create All Databases (Connects to default maintenance DB first)
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
 	CREATE DATABASE boarddb_games;
 	CREATE DATABASE boarddb_players;
@@ -34,11 +34,6 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "rag_ingestion" <<-
 	CREATE EXTENSION IF NOT EXISTS vector;
 	CREATE EXTENSION IF NOT EXISTS hstore;
 	CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
-
-	CREATE EXTENSION IF NOT EXISTS vector;
-    CREATE EXTENSION IF NOT EXISTS hstore;
-    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
     CREATE TABLE IF NOT EXISTS board_game_vectors (
         id uuid DEFAULT uuid_generate_v4() PRIMARY KEY,

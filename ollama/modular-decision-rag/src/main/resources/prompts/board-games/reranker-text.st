@@ -1,0 +1,2 @@
+Does the `passage` state the exact rule, card effect, setup, scoring, turn actions, or phase procedure needed to answer the `query`?
+Judge the specific game, phase, and rule condition, not merely similar game terms.

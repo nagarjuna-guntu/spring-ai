@@ -25,7 +25,7 @@ public record DocumentDecisionOutcome(
         Assert.notNull(score, "score must not be null");
     }
 
-    public static DocumentDecisionOutcome evaluate(
+    public static DocumentDecisionOutcome from(
             DecisionResponse response, DocumentDecisionPolicy policy) {
         Assert.notNull(response, "response must not be null");
         Assert.notNull(policy, "policy must not be null");
@@ -37,8 +37,8 @@ public record DocumentDecisionOutcome(
             case YesNoAnswer yesNo ->
                     accepted(
                             YesNoOutcome.accepted(yesNo.getProbability()),
-                            ChoiceOutcome.evaluate(response, policy),
-                            ScoreOutcome.evaluate(response, policy));
+                            ChoiceOutcome.from(response, policy),
+                            ScoreOutcome.from(response, policy));
             case ChoiceAnswer _, ScoreAnswer _ ->
                     throw new IllegalStateException("Unexpected answer type for yes_no question");
         };

@@ -28,10 +28,10 @@ public class AskController {
             @RequestBody @Valid Question question,
             @RequestHeader(name = "X_AI_CHAT_ID", defaultValue = "default-user") String chatId) {
 
-        String loggedInUserChatId = user.getUsername() + "_" + chatId;
+        String loggedInUserSessionId = user.getUsername() + "_" + chatId;
 
-        log.info("ask question - [{}] : user chat id - [{}]", question, loggedInUserChatId);
+        log.info("ask question - [{}] : user chat id - [{}]", question, loggedInUserSessionId);
 
-        return boardGameService.askQuestion(question, loggedInUserChatId);
+        return boardGameService.askQuestion(question, loggedInUserSessionId);
     }
 }
