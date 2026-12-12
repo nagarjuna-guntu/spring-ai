@@ -1,17 +1,11 @@
 package com.rag.ingestion.web;
 
-import java.util.Map;
-import java.util.Objects;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 public record IngestionJobRequest(
-        IngestionType ingestionType, String requestLabel, Map<String, String> parameters) {
-    public IngestionJobRequest {
-        Objects.requireNonNull(ingestionType, "ingestionType must not be null");
-        Objects.requireNonNull(requestLabel, "requestLabel must not be null");
-
-        parameters =
-                parameters == null
-                        ? Map.of()
-                        : Map.copyOf(parameters); // Make a defensive copy to ensure immutability
-    }
-}
+        @NotNull(message = "ingestionType is required") IngestionType ingestionType,
+        @NotBlank(message = "requestLabel must not be blank")
+                @Size(max = 100, message = "requestLabel must be at most 100 characters")
+                String requestLabel) {}

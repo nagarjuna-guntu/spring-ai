@@ -4,6 +4,9 @@ import com.rag.ingestion.batch.common.DocumentMapper;
 import com.rag.ingestion.domain.file.FileIngestionException;
 import com.rag.ingestion.domain.file.FileIngestionResult;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+
 import lombok.extern.slf4j.Slf4j;
 
 import org.jspecify.annotations.NullMarked;
@@ -26,13 +29,29 @@ public class BoardGameDocumentItemProcessor
 
     private final TokenTextSplitter tokenTextSplitter;
     private final DocumentMapper documentMapper;
+    private final Timer documentReadTimer;
+    private final Timer documentSplitTimer;
 
     public BoardGameDocumentItemProcessor(
-            TokenTextSplitter tokenTextSplitter, DocumentMapper documentMapper) {
+            TokenTextSplitter tokenTextSplitter,
+            DocumentMapper documentMapper,
+            MeterRegistry meterRegistry) {
         this.tokenTextSplitter =
                 Objects.requireNonNull(tokenTextSplitter, "tokenTextSplitter must not be null.");
         this.documentMapper =
                 Objects.requireNonNull(documentMapper, "documentMapper must not be null.");
+        Objects.requireNonNull(meterRegistry, "meterRegistry must not be null.");
+
+        this.documentReadTimer =
+                Timer.builder("rag.ingestion.document.read")
+                        .description("Time spent reading ingestion files")
+                        .tag("domain", "board-games")
+                        .register(meterRegistry);
+        this.documentSplitTimer =
+                Timer.builder("rag.ingestion.document.split")
+                        .description("Time spent splitting ingestion files")
+                        .tag("domain", "board-games")
+                        .register(meterRegistry);
     }
 
     @Override
@@ -59,8 +78,8 @@ public class BoardGameDocumentItemProcessor
     private List<Document> splitDocuments(BoardGameFile file) {
         var resource = new FileSystemResource(file.path());
         var documentReader = new TikaDocumentReader(resource);
-        List<Document> documents = documentReader.read();
-        List<Document> chunks = tokenTextSplitter.split(documents);
+        List<Document> documents = documentReadTimer.record(documentReader::read);
+        List<Document> chunks = documentSplitTimer.record(() -> tokenTextSplitter.split(documents));
         if (chunks.isEmpty()) {
             throw new FileIngestionException(
                     "No document chunks generated for file: " + file.metadata().relativePath());

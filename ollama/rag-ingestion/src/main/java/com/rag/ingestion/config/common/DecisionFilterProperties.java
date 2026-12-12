@@ -24,7 +24,8 @@ public record DecisionFilterProperties(
             @DefaultValue("true") boolean enabled,
             @NotBlank String questionText,
             @Size(min = 2, message = "ChoiceQuestion requires at least 2 options.")
-                    Map<String, @Nullable String> options,
+                    @NotNull(message = "ChoiceQuestion options must not be null.")
+                    Map<@NotBlank String, @Nullable String> options,
             @DefaultValue("0.50") @DecimalMin("0.0") @DecimalMax("1.0") double minProbability) {}
 
     public record ScoreProps(

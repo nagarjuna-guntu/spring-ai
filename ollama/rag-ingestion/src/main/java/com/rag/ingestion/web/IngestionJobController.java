@@ -15,8 +15,8 @@ public class IngestionJobController {
         this.ingestionJobService = ingestionJobService;
     }
 
-    @PostMapping
-    public IngestionJobResponse startIngestionJob(@RequestBody IngestionJobRequest request)
+    @PostMapping("/start")
+    public IngestionJobResponse startIngestionJob(@RequestBody @Valid IngestionJobRequest request)
             throws Exception {
         return ingestionJobService.start(request);
     }
@@ -24,6 +24,11 @@ public class IngestionJobController {
     @PostMapping("/stop")
     public IngestionJobResponse stopIngestionJob(
             @RequestBody @Valid StopIngestionJobRequest request) {
-        return ingestionJobService.stopByIngestionType(request.ingestionType());
+        return ingestionJobService.stopByIngestionType(request.ingestionType(), request.reason());
+    }
+
+    @GetMapping("/{executionId}")
+    public IngestionJobStatusResponse getExecutionStatus(@PathVariable long executionId) {
+        return ingestionJobService.getExecutionStatus(executionId);
     }
 }

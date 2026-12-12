@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS ingested_file_log (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     version		INTEGER NOT NULL DEFAULT 0,
-    ingestion_request_id VARCHAR(150),
+    ingestion_request_id VARCHAR(255),
 
     CONSTRAINT uk_ingested_domain_file
         UNIQUE (domain, file_path),

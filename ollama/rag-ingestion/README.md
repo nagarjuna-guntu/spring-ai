@@ -19,10 +19,16 @@ below:
 ## Key Features & Pipeline Design
 
 * **REST Job Control Endpoints:**
-    * Start a job: `POST http://localhost:4040/api/ingestion/jobs` with payload
+    * Start a job: `POST http://localhost:4040/api/ingestion/jobs/start` with payload
       `{"ingestionType": "SPRING_BOOT_DOCS" | "BOARD_GAME_RULES", "requestLabel": "..."}`[cite: 21, 22].
     * Stop a running job: `POST http://localhost:4040/api/ingestion/jobs/stop` with payload
       `{"ingestionType": "SPRING_BOOT_DOCS" | "BOARD_GAME_RULES", "reason": "..."}`[cite: 21, 22].
+    * Get job execution status:** `GET http://localhost:4040/api/ingestion/jobs/{executionId}`.
+      Use the `executionId` returned by the start response; do not derive it from `requestLabel`.
+      Poll while `status` is `STARTING`, `STARTED`, or `STOPPING`. An unknown ID returns HTTP 404. The response includes
+      `startTime` and `endTime` when available. `endTime` is `null`
+      while the execution is still running; use `status` to determine whether it has
+      reached a terminal state.
 * **Incremental Fingerprint Tracking (`ingested_file_log`):**
     * `IngestedFileLogTrackingService` checks file fingerprints (`file_path`, `last_modified_time`, `file_size`) and
       `IngestionStatus` (`PROCESSING`, `COMPLETED`, `FAILED`) in PostgreSQL so `ItemReader`s only emit new or modified
@@ -46,13 +52,57 @@ below:
       stack[cite: 1, 4, 7, 21, 22].
 
 ---
+NOTE:
+> Vector-store and Lucene updates are performed sequentially and are not an atomic transaction. If a batch fails after
+> one store has been updated, the indexes may temporarily differ. Re-run ingestion for the failed source so the writers
+> can replace its entries; if they remain inconsistent, rebuild both indexes.
+---
+
+#### Responses and errors
+
+Successful start and stop requests return `jobName`, `executionId`, `status`,
+`requestLabel`, and `jobIngestionRequestId`. `stopReason` is `null` for a start
+response and contains the submitted reason for a stop response. `stopSignalAccepted`
+is `false` for start responses and `true` when Spring Batch accepts a stop signal.
+A successful stop response means the signal was accepted; it does not guarantee
+that the job has fully stopped yet.
+
+The status response includes `startTime` and `endTime` when available. `endTime`
+is `null` while the execution is still running; use `status` to determine whether
+it has reached a terminal state.
+
+Job-state conflicts return HTTP `409` with a Problem Detail `code` of
+`INGESTION_JOB_ALREADY_RUNNING` or `INGESTION_JOB_NOT_STOPPABLE`.
+Invalid request data returns HTTP `400` with code `INVALID_INGESTION_REQUEST`
+(and an `errors` object for field validation failures), or
+`INVALID_REQUEST_BODY` for a missing or malformed body. Responses also include
+a timestamp and include a trace ID when an active trace is available.
+
+An unknown execution ID returns HTTP `404` with code
+`INGESTION_JOB_EXECUTION_NOT_FOUND`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Ingestion job execution not found",
+  "status": 404,
+  "detail": "No ingestion execution found with ID [123].",
+  "code": "INGESTION_JOB_EXECUTION_NOT_FOUND",
+  "timestamp": "2026-12-12T06:25:00Z",
+  "traceId": "optional-when-a-trace-is-active"
+}
+```
+
+The `traceId` is omitted when no active trace is available. Clients should use
+the stable `code` rather than matching the human-readable `detail`.
+---
 
 ## API Examples
 
 ### Start a Job (`BOARD_GAME_RULES`)
 
 ```bash
-curl -X POST http://localhost:4040/api/ingestion/jobs \
+curl -X POST http://localhost:4040/api/ingestion/jobs/start \
   -H "Content-Type: application/json" \
   -d '{
     "ingestionType": "BOARD_GAME_RULES",

@@ -64,7 +64,7 @@ app:
       chunk-size: 1 #10 make chunk size 1 for simpler implementation
       skip-limit: 100
       decision-filter:
-        enabled: true  # Bypass Ollama quality check during fast Spring Boot docs re-indexing
+        enabled: true  #Run Ollama relevance checks during Spring Boot docs ingestion
         min-yes-no-score: 0.50
         choice:
           enabled: false

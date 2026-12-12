@@ -26,6 +26,15 @@ public record DocumentDecisionPolicy(
 
     public DocumentDecisionPolicy {
         Objects.requireNonNull(yesNoQuestion, "yesNoQuestion must not be null");
+        validateProbability("yesNoScoreThreshold", yesNoScoreThreshold);
+        validateProbability("minChoiceProbability", minChoiceProbability);
+    }
+
+    private static void validateProbability(String fieldName, double value) {
+        if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
+            throw new IllegalArgumentException(
+                    "%s must be between 0.0 and 1.0.".formatted(fieldName));
+        }
     }
 
     private static YesNoQuestion yesNoQuestionFrom(DecisionFilterProperties.YesNoProps yesNoProps) {

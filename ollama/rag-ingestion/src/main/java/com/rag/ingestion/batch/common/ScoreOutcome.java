@@ -10,8 +10,9 @@ public record ScoreOutcome(boolean passed, @Nullable Double value, @Nullable Int
     public static final ScoreOutcome NONE = new ScoreOutcome(false, null, null);
 
     public static ScoreOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
-        return policy.isScoreDecisionEnabled()
-                ? fromAnswer(response.getAnswer(DocumentDecisionPolicy.SCORE_KEY))
+        String scoreKey = DocumentDecisionPolicy.SCORE_KEY;
+        return policy.isScoreDecisionEnabled() && response.hasAnswer(scoreKey)
+                ? fromAnswer(response.getAnswer(scoreKey))
                 : NONE;
     }
 

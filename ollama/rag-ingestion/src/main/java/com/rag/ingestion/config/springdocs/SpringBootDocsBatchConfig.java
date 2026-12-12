@@ -62,7 +62,6 @@ public class SpringBootDocsBatchConfig {
         SkipPolicy skipPolicy =
                 batchSkipPolicyFactory.ingestionSkipPolicy(springBootDocsProperties.skipLimit());
 
-        // Define your step configuration here
         return new StepBuilder("ingestSpringBootDocsStep", jobRepository)
                 .<SpringBootDocFile, FileIngestionResult>chunk(springBootDocsProperties.chunkSize())
                 .transactionManager(transactionManager)
@@ -82,7 +81,7 @@ public class SpringBootDocsBatchConfig {
             JobRepository jobRepository,
             Step ingestSpringBootDocsStep,
             IngestionJobExecutionListener ingestionJobExecutionListener) {
-        // Define your job configuration here
+
         return new JobBuilder("ingestSpringBootDocsJob", jobRepository)
                 .start(ingestSpringBootDocsStep)
                 .listener(ingestionJobExecutionListener)

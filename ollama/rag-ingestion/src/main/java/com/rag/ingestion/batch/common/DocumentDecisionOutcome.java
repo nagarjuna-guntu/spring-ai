@@ -17,7 +17,8 @@ public record DocumentDecisionOutcome(
         YesNoOutcome yesNo,
         ChoiceOutcome choice,
         ScoreOutcome score,
-        @Nullable String refusalReason) {
+        @Nullable RefusalReason refusalReason,
+        @Nullable String refusalDetail) {
 
     public DocumentDecisionOutcome {
         Assert.notNull(yesNo, "yesNo must not be null");
@@ -31,9 +32,15 @@ public record DocumentDecisionOutcome(
         Assert.notNull(policy, "policy must not be null");
         return switch (response.getAnswer(DocumentDecisionPolicy.YES_NO_KEY)) {
             case RefusalAnswer refusal ->
-                    dropped(null, formatRefusal(YesNoQuestion.class.getSimpleName(), refusal));
+                    dropped(
+                            null,
+                            RefusalReason.MODEL_REFUSAL,
+                            formatRefusal(YesNoQuestion.class.getSimpleName(), refusal));
             case YesNoAnswer yesNo when !yesNo.isYes(policy.yesNoScoreThreshold()) ->
-                    dropped(yesNo.getProbability(), "Yes/No probability below threshold.");
+                    dropped(
+                            yesNo.getProbability(),
+                            RefusalReason.BELOW_YES_NO_THRESHOLD,
+                            "Yes/No probability below threshold.");
             case YesNoAnswer yesNo ->
                     accepted(
                             YesNoOutcome.accepted(yesNo.getProbability()),
@@ -47,16 +54,17 @@ public record DocumentDecisionOutcome(
     private static DocumentDecisionOutcome accepted(
             YesNoOutcome yesNo, ChoiceOutcome choice, ScoreOutcome score) {
 
-        return new DocumentDecisionOutcome(yesNo, choice, score, null);
+        return new DocumentDecisionOutcome(yesNo, choice, score, null, null);
     }
 
     private static DocumentDecisionOutcome dropped(
-            @Nullable Double yesNoProbability, String refusalReason) {
+            @Nullable Double yesNoProbability, RefusalReason refusalReason, String refusalDetail) {
         return new DocumentDecisionOutcome(
                 YesNoOutcome.failed(yesNoProbability),
                 ChoiceOutcome.NONE,
                 ScoreOutcome.NONE,
-                refusalReason);
+                refusalReason,
+                refusalDetail);
     }
 
     private static String formatRefusal(String stage, RefusalAnswer refusal) {
@@ -68,5 +76,10 @@ public record DocumentDecisionOutcome(
 
     public boolean isAccepted() {
         return Objects.isNull(refusalReason) && yesNo.passed();
+    }
+
+    public enum RefusalReason {
+        MODEL_REFUSAL,
+        BELOW_YES_NO_THRESHOLD
     }
 }

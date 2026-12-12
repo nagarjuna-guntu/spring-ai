@@ -61,7 +61,6 @@ public class BoardGameBatchConfiguration {
         SkipPolicy skipPolicy =
                 batchSkipPolicyFactory.ingestionSkipPolicy(boardGameDocsProperties.skipLimit());
 
-        // Define your step configuration here
         return new StepBuilder("ingestRuleBooksStep", jobRepository)
                 .<BoardGameFile, FileIngestionResult>chunk(boardGameDocsProperties.chunkSize())
                 .transactionManager(transactionManager)
@@ -81,7 +80,7 @@ public class BoardGameBatchConfiguration {
             JobRepository jobRepository,
             Step ingestRuleBooksStep,
             IngestionJobExecutionListener ingestionJobExecutionListener) {
-        // Define your job configuration here
+
         return new JobBuilder("ingestBoardGamesJob", jobRepository)
                 .start(ingestRuleBooksStep)
                 .listener(ingestionJobExecutionListener)

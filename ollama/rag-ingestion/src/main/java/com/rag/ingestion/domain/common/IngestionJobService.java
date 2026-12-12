@@ -1,18 +1,25 @@
 package com.rag.ingestion.domain.common;
 
+import com.rag.ingestion.domain.error.IngestionJobAlreadyRunningException;
+import com.rag.ingestion.domain.error.IngestionJobExecutionNotFoundException;
+import com.rag.ingestion.domain.error.IngestionJobNotStoppableException;
 import com.rag.ingestion.web.IngestionJobRequest;
 import com.rag.ingestion.web.IngestionJobResponse;
+import com.rag.ingestion.web.IngestionJobStatusResponse;
 import com.rag.ingestion.web.IngestionType;
 
 import lombok.extern.slf4j.Slf4j;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
+import org.springframework.batch.core.launch.JobExecutionNotRunningException;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.resilience.annotation.ConcurrencyLimit;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -47,79 +54,109 @@ public class IngestionJobService {
         this.jobRegistry = jobRegistry;
     }
 
+    @ConcurrencyLimit(1)
     public IngestionJobResponse start(IngestionJobRequest jobRequest) throws Exception {
-
         Job job = jobRegistry.getJob(jobRequest.ingestionType());
-
+        boolean isAlreadyRunning =
+                jobRepository.findRunningJobExecutions(job.getName()).stream()
+                        .anyMatch(execution ->
+                                Set.of(
+                                                BatchStatus.STARTING,
+                                                BatchStatus.STARTED,
+                                                BatchStatus.STOPPING)
+                                        .contains(execution.getStatus()));
+        if (isAlreadyRunning) {
+            throw new IngestionJobAlreadyRunningException(job.getName());
+        }
         var jobParametersBuilder = new JobParametersBuilder();
-
-        jobRequest
-                .parameters()
-                .forEach((key, value) -> jobParametersBuilder.addString(key, value, true));
-
+        jobParametersBuilder.addString(REQUEST_LABEL, jobRequest.requestLabel(), false);
         String ingestionRequestId =
                 generateJobIngestionRequestId(job.getName(), jobRequest.requestLabel());
-
         jobParametersBuilder.addString(INGESTION_REQUEST_ID, ingestionRequestId, true);
-
         JobParameters jobParameters = jobParametersBuilder.toJobParameters();
-
-        jobParameters
-                .getIdentifyingParameters()
-                .forEach(parameter -> log.info("Job parameter: {} ", parameter));
-
         var jobExecution = jobOperator.start(job, jobParameters);
         var jobIngestionRequestId =
                 jobExecution
                         .getJobParameters()
                         .getString(INGESTION_REQUEST_ID, "Job Ingestion Request ID Not Available.");
+        log.atInfo()
+                .addKeyValue("jobName", jobExecution.getJobInstance().getJobName())
+                .addKeyValue("executionId", jobExecution.getId())
+                .addKeyValue("ingestionRequestId", jobIngestionRequestId)
+                .log("Ingestion job submitted.");
 
-        return IngestionJobResponse.of(
-                jobExecution.getJobInstance().getJobName(),
-                jobExecution.getId(),
-                jobExecution.getStatus().toString(),
-                jobRequest.requestLabel(),
-                jobIngestionRequestId);
+        return toIngestionResponse(jobExecution, null, false);
     }
 
-    public IngestionJobResponse stopByIngestionType(IngestionType ingestionType) {
+    public IngestionJobResponse stopByIngestionType(
+            IngestionType ingestionType, @Nullable String reason) {
         String jobName = jobRegistry.getJob(ingestionType).getName();
 
-        return jobRepository.findRunningJobExecutions(jobName).stream()
-                .filter(execution -> STOPPABLE_STATUSES.contains(execution.getStatus()))
-                .max(Comparator.comparingLong(JobExecution::getId))
-                .filter(this::stopExecution)
-                .map(execution -> toIngestionResponse(execution, jobName))
-                .orElseThrow(() ->
-                        new IllegalStateException(
-                                "No running job execution found for job [%s]".formatted(jobName)));
-    }
-
-    private IngestionJobResponse toIngestionResponse(JobExecution execution, String jobName) {
+        JobExecution execution =
+                jobRepository.findRunningJobExecutions(jobName).stream()
+                        .filter(jobExecution ->
+                                STOPPABLE_STATUSES.contains(jobExecution.getStatus()))
+                        .max(Comparator.comparingLong(JobExecution::getId))
+                        .filter(this::stopExecution)
+                        .orElseThrow(() -> new IngestionJobNotStoppableException(jobName));
         String jobIngestionRequestId =
                 execution
                         .getJobParameters()
                         .getString(INGESTION_REQUEST_ID, "Job Ingestion Request ID Not Available.");
-        String requestLabel = execution.getJobParameters().getString(REQUEST_LABEL, "N/A");
-
         log.atInfo()
                 .addKeyValue("jobName", jobName)
                 .addKeyValue("executionId", execution.getId())
                 .addKeyValue("ingestionRequestId", jobIngestionRequestId)
                 .addKeyValue("jobStatus", execution.getStatus())
+                .addKeyValue("stopReason", reason)
                 .log("Stop signal sent to running ingestion job.");
+
+        return toIngestionResponse(execution, reason, true);
+    }
+
+    public IngestionJobStatusResponse getExecutionStatus(long executionId) {
+        JobExecution execution = jobRepository.getJobExecution(executionId);
+        if (execution == null) {
+            throw new IngestionJobExecutionNotFoundException(executionId);
+        }
+
+        var jobParameters = execution.getJobParameters();
+        return new IngestionJobStatusResponse(
+                execution.getJobInstance().getJobName(),
+                execution.getId(),
+                execution.getStatus().toString(),
+                jobParameters.getString(REQUEST_LABEL, "N/A"),
+                jobParameters.getString(
+                        INGESTION_REQUEST_ID, "Job Ingestion Request ID Not Available."),
+                execution.getStartTime(),
+                execution.getEndTime());
+    }
+
+    private IngestionJobResponse toIngestionResponse(
+            JobExecution execution, @Nullable String reason, boolean stopSignalAccepted) {
+
+        var jobParameters = execution.getJobParameters();
+
+        String jobIngestionRequestId =
+                jobParameters.getString(
+                        INGESTION_REQUEST_ID, "Job Ingestion Request ID Not Available.");
+        String requestLabel = jobParameters.getString(REQUEST_LABEL, "N/A");
 
         return IngestionJobResponse.of(
                 execution.getJobInstance().getJobName(),
                 execution.getId(),
                 execution.getStatus().toString(),
                 requestLabel,
-                jobIngestionRequestId);
+                jobIngestionRequestId,
+                reason,
+                stopSignalAccepted);
     }
 
     private boolean stopExecution(JobExecution execution) {
         try {
             return jobOperator.stop(execution);
+        } catch (JobExecutionNotRunningException exception) {
+            throw new IngestionJobNotStoppableException(execution.getJobInstance().getJobName());
         } catch (Exception e) {
             throw new IllegalStateException(
                     "Failed to stop job execution [%d]".formatted(execution.getId()), e);

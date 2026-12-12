@@ -18,6 +18,7 @@ public sealed interface ChunkDecision permits ChunkDecision.Accepted, ChunkDecis
 
     enum RejectionReason {
         BLANK_TEXT,
+        MODEL_REFUSAL,
         BELOW_THRESHOLD
     }
 

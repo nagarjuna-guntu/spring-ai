@@ -47,23 +47,19 @@ public class SpringDocsItemWriter implements ItemWriter<FileIngestionResult> {
         String sourceFilePath = fileIngestionResult.metadata().relativePath();
         List<Document> documents = fileIngestionResult.documents();
         deleteExistingDocuments(sourceFilePath);
-
+        vectorStore.add(documents);
+        documentCountSummary.record(documents.size());
         log.atInfo()
                 .addKeyValue(SOURCE_FILE_PATH, sourceFilePath)
                 .addKeyValue("docCount", documents.size())
                 .log("Documents added successfully to the Vector store.");
-
-        vectorStore.add(documents);
-        documentCountSummary.record(documents.size());
     }
 
     private void deleteExistingDocuments(String sourceFilePath) {
         var filter = new FilterExpressionBuilder().eq(SOURCE_FILE_PATH, sourceFilePath).build();
-
+        vectorStore.delete(filter);
         log.atInfo()
                 .addKeyValue(SOURCE_FILE_PATH, sourceFilePath)
                 .log("Existing file has been deleted successfully for re-vectorizing");
-
-        vectorStore.delete(filter);
     }
 }

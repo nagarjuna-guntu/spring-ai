@@ -11,10 +11,9 @@ public record ChoiceOutcome(boolean passed, @Nullable String value, @Nullable Do
 
     public static ChoiceOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
 
-        return policy.isChoiceDecisionEnabled()
-                ? fromAnswer(
-                        response.getAnswer(DocumentDecisionPolicy.CHOICE_KEY),
-                        policy.minChoiceProbability())
+        String choiceKey = DocumentDecisionPolicy.CHOICE_KEY;
+        return policy.isChoiceDecisionEnabled() && response.hasAnswer(choiceKey)
+                ? fromAnswer(response.getAnswer(choiceKey), policy.minChoiceProbability())
                 : NONE;
     }
 

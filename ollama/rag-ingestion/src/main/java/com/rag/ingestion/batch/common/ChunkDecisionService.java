@@ -9,6 +9,7 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.ai.decision.DecisionResponse;
 import org.springframework.ai.document.Document;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.util.Assert;
 
 import java.util.List;
 import java.util.Objects;
@@ -84,6 +85,7 @@ public class ChunkDecisionService {
     }
 
     private ChunkDecision decideChunk(Document originalDocument, DocumentDecisionPolicy policy) {
+        Assert.notNull(originalDocument, "Document cannot be null");
         return switch (originalDocument.getText()) {
             case null -> ChunkDecision.rejected(ChunkDecision.RejectionReason.BLANK_TEXT);
             case String text when text.isBlank() ->
@@ -109,13 +111,27 @@ public class ChunkDecisionService {
                 yield ChunkDecision.accepted(enrichedDocument);
             }
             case DocumentDecisionOutcome decision -> {
+                var refusalReason =
+                        Objects.requireNonNull(
+                                decision.refusalReason(),
+                                "Rejected decision must include a refusal reason.");
+
                 log.atDebug()
                         .addKeyValue("yesNoProbability", decision.yesNo().probability())
-                        .addKeyValue("refusalReason", decision.refusalReason())
-                        .log("Dropped document chunk during decision evaluation.");
+                        .addKeyValue("decisionReason", decision.refusalReason())
+                        .addKeyValue("decisionDetail", decision.refusalDetail())
+                        .log("Document chunk did not pass the relevance decision.");
 
-                yield ChunkDecision.rejected(ChunkDecision.RejectionReason.BELOW_THRESHOLD);
+                yield ChunkDecision.rejected(getRefusalReason(refusalReason));
             }
+        };
+    }
+
+    private ChunkDecision.RejectionReason getRefusalReason(
+            DocumentDecisionOutcome.RefusalReason refusalReason) {
+        return switch (refusalReason) {
+            case MODEL_REFUSAL -> ChunkDecision.RejectionReason.MODEL_REFUSAL;
+            case BELOW_YES_NO_THRESHOLD -> ChunkDecision.RejectionReason.BELOW_THRESHOLD;
         };
     }
 }

@@ -7,6 +7,7 @@ import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingManager;
 import lombok.extern.slf4j.Slf4j;
 
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.listener.ItemProcessListener;
 import org.springframework.batch.core.listener.ItemWriteListener;
 import org.springframework.batch.core.listener.SkipListener;
@@ -44,6 +45,22 @@ public class IngestionTrackingListener<T>
                 .addKeyValue("domain", metadata.domain())
                 .addKeyValue("relativePath", metadata.relativePath())
                 .log("Marked file as PROCESSING.");
+    }
+
+    public void afterProcess(T item, @Nullable FileIngestionResult result) {
+        if (FileIngestionResult.isNullProcessorResult(result)) {
+            FileMetadata metadata = metadataExtractor.apply(item);
+            ingestedFileLogTrackingManager.markCompleted(metadata, 0);
+
+            log.atInfo()
+                    .addKeyValue("ingestionRequestId", ingestionRequestId)
+                    .addKeyValue("domain", metadata.domain())
+                    .addKeyValue("relativePath", metadata.relativePath())
+                    .addKeyValue("status", "COMPLETED")
+                    .addKeyValue("outcome", "NO_DOCUMENTS_WRITTEN")
+                    .addKeyValue("documentCount", 0)
+                    .log("File processing completed successfully; no documents were written.");
+        }
     }
 
     @Override
