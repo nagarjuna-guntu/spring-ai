@@ -61,13 +61,14 @@ public class BoardGameService {
         Assert.hasText(question.gameId(), "gameId must not be empty.");
         Assert.hasText(loggedInUser, "loggedInUser must not be blank.");
 
-        String sessionId = sessionIdFactory.forBoardGame(loggedInUser, question.gameId());
-        var filterExpression =
-                RagFilterExpressions.boardGameFilterExpression(question.normalizeTitle());
+        String normalizedGameId = question.normalizeTitle();
+        String sessionId = sessionIdFactory.forBoardGame(loggedInUser, normalizedGameId);
+        var filterExpression = RagFilterExpressions.boardGameFilterExpression(normalizedGameId);
 
         log.atInfo()
                 .addKeyValue("documentType", DOCUMENT_TYPE)
                 .addKeyValue("question", question)
+                .addKeyValue("normalizedGameId", normalizedGameId)
                 .addKeyValue("filterExpression", filterExpression)
                 .addKeyValue("session-id", sessionId)
                 .log("Asking question.");

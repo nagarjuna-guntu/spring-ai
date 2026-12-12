@@ -2,6 +2,7 @@ package com.rag.decision.modular.web.games;
 
 import jakarta.validation.constraints.NotEmpty;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public record BoardGameQuestion(
@@ -13,7 +14,7 @@ public record BoardGameQuestion(
 
     public String normalizeTitle() {
         // Safe to bypass null check here because the constructor prevents null titles
-        String lower = this.gameId.toLowerCase();
+        String lower = this.gameId.toLowerCase(Locale.ROOT);
         String cleaned = CLEAN_CHARS.matcher(lower).replaceAll("_");
         return TRIM_UNDERSCORES.matcher(cleaned).replaceAll("");
     }
