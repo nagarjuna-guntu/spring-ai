@@ -13,7 +13,6 @@
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/chat-memory-redis.main.iml" filepath="$PROJECT_DIR$/.idea/modules/chat-memory-redis.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/chat-memory-vector-store.main.iml" filepath="$PROJECT_DIR$/.idea/modules/chat-memory-vector-store.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/chat-memory.main.iml" filepath="$PROJECT_DIR$/.idea/modules/chat-memory.main.iml" />
-      <module fileurl="file://$PROJECT_DIR$/.idea/modules/com.example.prompt-templates.main.iml" filepath="$PROJECT_DIR$/.idea/modules/com.example.prompt-templates.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/document-loader.main.iml" filepath="$PROJECT_DIR$/.idea/modules/document-loader.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/game-rules-rag.main.iml" filepath="$PROJECT_DIR$/.idea/modules/game-rules-rag.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/huggingface-rerank-rag.main.iml" filepath="$PROJECT_DIR$/.idea/modules/huggingface-rerank-rag.main.iml" />
@@ -23,8 +22,9 @@
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/modular-jev-rag.main.iml" filepath="$PROJECT_DIR$/.idea/modules/modular-jev-rag.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/modular-jev-rag.test.iml" filepath="$PROJECT_DIR$/.idea/modules/modular-jev-rag.test.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/ollama.iml" filepath="$PROJECT_DIR$/.idea/ollama.iml" />
-      <module fileurl="file://$PROJECT_DIR$/.idea/modules/ollama.prompt-templates.main.iml" filepath="$PROJECT_DIR$/.idea/modules/ollama.prompt-templates.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/prompt-roles.main.iml" filepath="$PROJECT_DIR$/.idea/modules/prompt-roles.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/prompt-stuffing.main.iml" filepath="$PROJECT_DIR$/.idea/modules/prompt-stuffing.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/prompt-template-resources.main.iml" filepath="$PROJECT_DIR$/.idea/modules/prompt-template-resources.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/prompt-templates.main.iml" filepath="$PROJECT_DIR$/.idea/modules/prompt-templates.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/rag-ingestion.main.iml" filepath="$PROJECT_DIR$/.idea/modules/rag-ingestion.main.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/modules/rag-qa-advisor.main.iml" filepath="$PROJECT_DIR$/.idea/modules/rag-qa-advisor.main.iml" />
