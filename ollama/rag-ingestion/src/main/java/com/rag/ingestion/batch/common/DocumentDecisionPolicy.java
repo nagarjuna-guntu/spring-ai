@@ -111,15 +111,15 @@ public record DocumentDecisionPolicy(
                 scoreQuestionFrom(props.score()));
     }
 
-    public boolean isChoiceDecisionEnabled() {
+    public boolean hasChoiceQuestion() {
         return Objects.nonNull(choiceQuestion);
     }
 
-    public boolean isScoreDecisionEnabled() {
+    public boolean hasScoreQuestion() {
         return Objects.nonNull(scoreQuestion);
     }
 
-    public Map<String, DecisionQuestion> questions() {
+    public Map<String, DecisionQuestion> toQuestionMap() {
         var questions = new LinkedHashMap<String, DecisionQuestion>();
 
         questions.put(YES_NO_KEY, yesNoQuestion);

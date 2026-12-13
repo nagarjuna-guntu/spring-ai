@@ -1,13 +1,13 @@
 package com.rag.ingestion.config.gamedocs;
 
+import com.rag.ingestion.batch.common.FileIngestionTrackingListener;
 import com.rag.ingestion.batch.common.IngestionJobExecutionListener;
 import com.rag.ingestion.batch.common.IngestionRetryListener;
-import com.rag.ingestion.batch.common.IngestionTrackingListener;
 import com.rag.ingestion.batch.gamedocs.BoardGameFile;
 import com.rag.ingestion.batch.gamedocs.BoardGameFileItemReader;
 import com.rag.ingestion.config.common.BatchSkipPolicyFactory;
 import com.rag.ingestion.domain.file.FileIngestionResult;
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingManager;
+import com.rag.ingestion.domain.tracking.FileIngestionStatusRecorder;
 
 import org.springframework.batch.core.configuration.annotation.JobParameter;
 import org.springframework.batch.core.configuration.annotation.StepScope;
@@ -36,11 +36,11 @@ public class BoardGameBatchConfiguration {
 
     @Bean
     @StepScope
-    public IngestionTrackingListener<BoardGameFile> boardGameFileIngestionTrackingListener(
-            IngestedFileLogTrackingManager ingestedFileLogTrackingManager,
+    public FileIngestionTrackingListener<BoardGameFile> boardGameFileIngestionTrackingListener(
+            FileIngestionStatusRecorder fileIngestionStatusRecorder,
             @JobParameter("ingestionRequestId") String ingestionRequestId) {
-        return new IngestionTrackingListener<>(
-                ingestedFileLogTrackingManager, BoardGameFile::metadata, ingestionRequestId);
+        return new FileIngestionTrackingListener<>(
+                fileIngestionStatusRecorder, BoardGameFile::metadata, ingestionRequestId);
     }
 
     @Bean
@@ -56,7 +56,7 @@ public class BoardGameBatchConfiguration {
             @Qualifier("ingestionRetryPolicy") RetryPolicy ingestionRetryPolicy,
             IngestionRetryListener ingestionRetryListener,
             BatchSkipPolicyFactory batchSkipPolicyFactory,
-            IngestionTrackingListener<BoardGameFile> boardGameFileIngestionTrackingListener) {
+            FileIngestionTrackingListener<BoardGameFile> boardGameFileIngestionTrackingListener) {
 
         SkipPolicy skipPolicy =
                 batchSkipPolicyFactory.ingestionSkipPolicy(boardGameDocsProperties.skipLimit());

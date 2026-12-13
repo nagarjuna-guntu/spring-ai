@@ -18,12 +18,12 @@ import java.util.concurrent.StructuredTaskScope;
 
 @NullMarked
 @Slf4j
-public class ChunkDecisionService {
+public class ChunkDecisionEvaluator {
     private final DecisionModelClient decisionModelClient;
     private final DocumentMapper documentMapper;
     private final Timer decisionCallTimer;
 
-    public ChunkDecisionService(
+    public ChunkDecisionEvaluator(
             DecisionModelClient decisionModelClient,
             DocumentMapper documentMapper,
             String domainTag,
@@ -99,15 +99,15 @@ public class ChunkDecisionService {
 
         DecisionResponse decisionResponse =
                 decisionCallTimer.record(
-                        () -> decisionModelClient.decide(text, policy.questions()));
+                        () -> decisionModelClient.decide(text, policy.toQuestionMap()));
 
         DocumentDecisionOutcome decisionOutcome =
-                DocumentDecisionOutcome.from(decisionResponse, policy);
+                DocumentDecisionOutcome.fromResponse(decisionResponse, policy);
 
         return switch (decisionOutcome) {
             case DocumentDecisionOutcome decision when decision.isAccepted() -> {
                 var enrichedDocument =
-                        documentMapper.enrichWithDecisionOutcomeMetaData(original, decisionOutcome);
+                        documentMapper.withDecisionMetadata(original, decisionOutcome);
                 yield ChunkDecision.accepted(enrichedDocument);
             }
             case DocumentDecisionOutcome decision -> {
@@ -122,12 +122,12 @@ public class ChunkDecisionService {
                         .addKeyValue("decisionDetail", decision.refusalDetail())
                         .log("Document chunk did not pass the relevance decision.");
 
-                yield ChunkDecision.rejected(getRefusalReason(refusalReason));
+                yield ChunkDecision.rejected(toChunkRejectionReason(refusalReason));
             }
         };
     }
 
-    private ChunkDecision.RejectionReason getRefusalReason(
+    private ChunkDecision.RejectionReason toChunkRejectionReason(
             DocumentDecisionOutcome.RefusalReason refusalReason) {
         return switch (refusalReason) {
             case MODEL_REFUSAL -> ChunkDecision.RejectionReason.MODEL_REFUSAL;

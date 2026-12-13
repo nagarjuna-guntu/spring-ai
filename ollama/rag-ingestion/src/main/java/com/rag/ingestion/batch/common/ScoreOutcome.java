@@ -11,7 +11,7 @@ public record ScoreOutcome(boolean passed, @Nullable Double value, @Nullable Int
 
     public static ScoreOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
         String scoreKey = DocumentDecisionPolicy.SCORE_KEY;
-        return policy.isScoreDecisionEnabled() && response.hasAnswer(scoreKey)
+        return policy.hasScoreQuestion() && response.hasAnswer(scoreKey)
                 ? fromAnswer(response.getAnswer(scoreKey))
                 : NONE;
     }

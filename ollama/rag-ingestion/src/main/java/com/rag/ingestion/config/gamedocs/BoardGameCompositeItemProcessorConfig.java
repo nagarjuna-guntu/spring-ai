@@ -1,7 +1,7 @@
 package com.rag.ingestion.config.gamedocs;
 
 import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessor;
-import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessorFactory;
+import com.rag.ingestion.batch.common.DecisionFilterProcessorFactory;
 import com.rag.ingestion.batch.gamedocs.BoardGameDocumentItemProcessor;
 import com.rag.ingestion.batch.gamedocs.BoardGameFile;
 import com.rag.ingestion.domain.file.FileIngestionResult;
@@ -23,7 +23,7 @@ public class BoardGameCompositeItemProcessorConfig {
 
     @Bean("boardGameDecisionFilterItemProcessor")
     public DocumentDecisionFilterItemProcessor boardGameDecisionFilterItemProcessor(
-            DocumentDecisionFilterItemProcessorFactory factory) {
+            DecisionFilterProcessorFactory factory) {
         return factory.createProcessor(boardGameDocsProperties.decisionFilter(), "board-games");
     }
 

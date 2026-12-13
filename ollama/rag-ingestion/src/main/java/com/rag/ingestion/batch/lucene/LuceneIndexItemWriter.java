@@ -25,7 +25,7 @@ import java.util.Set;
 
 @NullMarked
 @Slf4j
-public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
+public class LuceneIndexItemWriter implements ItemWriter<FileIngestionResult> {
 
     private static final String DOCUMENT_ID = "documentId";
     private static final String CONTENT = "content";
@@ -36,7 +36,7 @@ public class LuceneItemWriter implements ItemWriter<FileIngestionResult> {
     private final IndexWriter indexWriter;
     private final DocumentMapper documentMapper;
 
-    public LuceneItemWriter(IndexWriter indexWriter, DocumentMapper documentMapper) {
+    public LuceneIndexItemWriter(IndexWriter indexWriter, DocumentMapper documentMapper) {
 
         Assert.notNull(indexWriter, "IndexWriter must not be null");
         Assert.notNull(documentMapper, "DocumentMapper must not be null");

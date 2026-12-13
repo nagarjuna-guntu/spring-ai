@@ -22,14 +22,14 @@ import java.util.Objects;
 @Component
 @NullMarked
 @Slf4j
-public class BoardGameDocumentItemWriter implements ItemWriter<FileIngestionResult> {
+public class BoardGameVectorStoreItemWriter implements ItemWriter<FileIngestionResult> {
 
     public static final String SOURCE_FILE_PATH = "sourceFilePath";
 
     private final VectorStore vectorStore;
     private final DistributionSummary documentCountSummary;
 
-    public BoardGameDocumentItemWriter(
+    public BoardGameVectorStoreItemWriter(
             @Qualifier("boardGameVectorStore") VectorStore vectorStore,
             MeterRegistry meterRegistry) {
         this.vectorStore = Objects.requireNonNull(vectorStore, "vectorStore can not be null");

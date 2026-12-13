@@ -12,22 +12,29 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
 @Slf4j
 @NullMarked
-public class IngestedFileLogTrackingManager {
+public class FileIngestionStatusRecorder {
 
     private static final int MAX_ERROR_LENGTH = 2000;
-    private final IngestedFileLogRepository ingestedFileLogRepository;
-    private final IngestedFileLogMapper ingestedFileLogMapper;
+    private final FileIngestionRecordRepository fileIngestionRecordRepository;
+    private final FileIngestionRecordMapper fileIngestionRecordMapper;
 
-    public IngestedFileLogTrackingManager(
-            IngestedFileLogRepository ingestedFileLogRepository,
-            IngestedFileLogMapper ingestedFileLogMapper) {
-        this.ingestedFileLogRepository = ingestedFileLogRepository;
-        this.ingestedFileLogMapper = ingestedFileLogMapper;
+    public FileIngestionStatusRecorder(
+            FileIngestionRecordRepository fileIngestionRecordRepository,
+            FileIngestionRecordMapper fileIngestionRecordMapper) {
+        this.fileIngestionRecordRepository =
+                Objects.requireNonNull(
+                        fileIngestionRecordRepository,
+                        "FileIngestionRecordRepository must not be null");
+        this.fileIngestionRecordMapper =
+                Objects.requireNonNull(
+                        fileIngestionRecordMapper,
+                        "FileIngestionRecordMapper must not be null");
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -36,46 +43,43 @@ public class IngestedFileLogTrackingManager {
         Assert.notNull(metadata, "File metadata cannot be null");
         Assert.notNull(ingestionRequestId, "Ingestion request ID cannot be null");
 
-        var existing = findExistingFileLog(metadata).orElse(null);
-
-        IngestedFileLog processingFileLog =
-                ingestedFileLogMapper.toProcessingEntity(metadata, existing, ingestionRequestId);
-
-        ingestedFileLogRepository.save(processingFileLog);
+        FileIngestionRecord existing = findExistingRecord(metadata).orElse(null);
+        FileIngestionRecord processingRecord =
+                fileIngestionRecordMapper.toProcessingEntity(
+                        metadata, existing, ingestionRequestId);
+        fileIngestionRecordRepository.save(processingRecord);
     }
 
     @Transactional
-    public void markCompleted(FileMetadata metadata, int documentCount) {
+    public void markCompleted(FileMetadata metadata, int indexedDocumentCount) {
         // Update tracking record as COMPLETED
         Assert.notNull(metadata, "File metadata cannot be null");
-        Assert.isTrue(documentCount >= 0, "Document count can not be negative.");
+        Assert.isTrue(indexedDocumentCount >= 0, "Document count can not be negative.");
 
-        var existing = findExistingFileLog(metadata).orElse(null);
-
-        IngestedFileLog completedFileLog =
-                ingestedFileLogMapper.toCompletedEntity(metadata, existing, documentCount);
-
-        ingestedFileLogRepository.save(completedFileLog);
+        FileIngestionRecord existing = findExistingRecord(metadata).orElse(null);
+        FileIngestionRecord completedRecord =
+                fileIngestionRecordMapper.toCompletedEntity(
+                        metadata, existing, indexedDocumentCount);
+        fileIngestionRecordRepository.save(completedRecord);
 
         log.atDebug()
-                .addKeyValue("domain", completedFileLog.ingestionDomain())
+                .addKeyValue("domain", completedRecord.ingestionDomain())
                 .addKeyValue("relativePath", metadata.relativePath())
-                .addKeyValue("totalDocuments", completedFileLog.documentCount())
+                .addKeyValue("indexedDocumentCount", completedRecord.indexedDocumentCount())
                 .log("Marked chunk files as COMPLETED.");
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int markProcessingFilesFailed(String ingestionRequestId, Throwable throwable) {
+    public int markProcessingFilesAsFailedByRequestId(
+            String ingestionRequestId, Throwable throwable) {
         // Update tracking record as FAILED
         Assert.hasText(ingestionRequestId, "Ingestion Request ID can not be null");
         Assert.notNull(throwable, "Exception can not be null");
 
-        String errorMessage = getErrorMessage(throwable);
-
+        String errorMessage = buildFailureSummary(throwable);
         int updatedCount =
-                ingestedFileLogRepository.markProcessingFilesFailed(
+                fileIngestionRecordRepository.markProcessingFilesAsFailedByRequestId(
                         ingestionRequestId, errorMessage);
-
         if (updatedCount > 0) {
             log.atWarn()
                     .addKeyValue("ingestionRequestId", ingestionRequestId)
@@ -91,26 +95,24 @@ public class IngestedFileLogTrackingManager {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markFailedIfProcessing(FileMetadata metadata, Throwable throwable) {
-
+    public void markFailedIfStillProcessing(FileMetadata metadata, Throwable throwable) {
         Assert.notNull(metadata, "File metadata must not be null");
         Assert.notNull(throwable, "Throwable must not be null");
 
-        String errorMessage = getErrorMessage(throwable);
-
-        switch (findExistingFileLog(metadata).orElse(null)) {
-            case IngestedFileLog existingFileLog
-                    when existingFileLog.ingestionStatus() == IngestionStatus.PROCESSING -> {
-                var failedFileLog =
-                        ingestedFileLogMapper.toFailedEntity(
-                                metadata, existingFileLog, errorMessage);
-                ingestedFileLogRepository.save(failedFileLog);
+        String errorMessage = buildFailureSummary(throwable);
+        switch (findExistingRecord(metadata).orElse(null)) {
+            case FileIngestionRecord existingRecord
+                    when existingRecord.status() == IngestionStatus.PROCESSING -> {
+                var failedRecord =
+                        fileIngestionRecordMapper.toFailedEntity(
+                                metadata, existingRecord, errorMessage);
+                fileIngestionRecordRepository.save(failedRecord);
             }
-            case IngestedFileLog fileLog ->
+            case FileIngestionRecord record ->
                     log.atDebug()
                             .addKeyValue("domain", metadata.domain())
                             .addKeyValue("relativePath", metadata.relativePath())
-                            .addKeyValue("currentStatus", fileLog.ingestionStatus())
+                            .addKeyValue("currentStatus", record.status())
                             .log(
                                     "Ignored FAILED/COMPLETED transition because tracking record is not PROCESSING."); // Intentionally ignore if already COMPLETED, already FAILED.
             case null ->
@@ -121,30 +123,27 @@ public class IngestedFileLogTrackingManager {
         }
     }
 
-    private Optional<IngestedFileLog> findExistingFileLog(FileMetadata metadata) {
-        return ingestedFileLogRepository.findByIngestionDomainAndFilePath(
+    private Optional<FileIngestionRecord> findExistingRecord(FileMetadata metadata) {
+        return fileIngestionRecordRepository.findByIngestionDomainAndRelativePath(
                 metadata.domain(), metadata.relativePath());
     }
 
-    private String getErrorMessage(Throwable throwable) {
-
-        String baseException = formatErrorMessage(throwable);
+    private String buildFailureSummary(Throwable throwable) {
+        String baseException = formatThrowableMessage(throwable);
         Throwable rootCause = NestedExceptionUtils.getRootCause(throwable);
-
         String errorSummary =
                 (rootCause != null && rootCause != throwable)
-                        ? String.join("| Caused by: ", baseException, formatErrorMessage(rootCause))
+                        ? String.join(
+                                "| Caused by: ", baseException, formatThrowableMessage(rootCause))
                         : baseException;
-
         return errorSummary.length() > MAX_ERROR_LENGTH
                 ? errorSummary.substring(0, MAX_ERROR_LENGTH)
                 : errorSummary;
     }
 
-    private String formatErrorMessage(Throwable throwable) {
+    private String formatThrowableMessage(Throwable throwable) {
         String exceptionName = throwable.getClass().getName();
         String message = throwable.getMessage();
-
         return (message == null || message.isBlank())
                 ? exceptionName
                 : String.join(": ", exceptionName, message);

@@ -17,33 +17,34 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 @Transactional(readOnly = true)
-public class IngestedFileLogTrackingService {
+public class FileIngestionTrackingQueryService {
 
-    private final IngestedFileLogRepository ingestedFileLogRepository;
+    private final FileIngestionRecordRepository fileIngestionRecordRepository;
 
-    public IngestedFileLogTrackingService(IngestedFileLogRepository ingestedFileLogRepository) {
-        this.ingestedFileLogRepository = ingestedFileLogRepository;
+    public FileIngestionTrackingQueryService(
+            FileIngestionRecordRepository fileIngestionRecordRepository) {
+        this.fileIngestionRecordRepository = fileIngestionRecordRepository;
     }
 
-    public Set<FileFingerprint> findCompletedFilesByFingerprints(IngestionDomain domain) {
+    public Set<FileFingerprint> findCompletedFileFingerprints(IngestionDomain domain) {
         Assert.notNull(domain, "Ingestion domain must not be null");
-        return ingestedFileLogRepository
-                .findAllByIngestionDomainAndIngestionStatus(domain, IngestionStatus.COMPLETED)
+        return fileIngestionRecordRepository
+                .findAllByIngestionDomainAndStatus(domain, IngestionStatus.COMPLETED)
                 .stream()
                 .map(this::toFileFingerprint)
                 .collect(Collectors.toSet());
     }
 
-    private FileFingerprint toFileFingerprint(IngestedFileLog fileLog) {
+    private FileFingerprint toFileFingerprint(FileIngestionRecord record) {
         return FileFingerprint.of(
-                fileLog.filePath(), fileLog.lastModifiedTime(), fileLog.fileSize());
+                record.relativePath(), record.lastModifiedAt(), record.fileSizeBytes());
     }
 
     public boolean isAlreadyIngested(FileMetadata metadata) {
         Assert.notNull(metadata, "File metadata must not be null");
 
         boolean alreadyIngested =
-                ingestedFileLogRepository.existsUnchangedWithStatus(
+                fileIngestionRecordRepository.existsUnchangedWithStatus(
                         metadata, IngestionStatus.COMPLETED);
         log.atDebug()
                 .addKeyValue("domain", metadata.domain())

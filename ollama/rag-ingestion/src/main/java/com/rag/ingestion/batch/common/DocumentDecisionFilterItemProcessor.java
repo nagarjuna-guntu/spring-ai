@@ -22,21 +22,21 @@ public class DocumentDecisionFilterItemProcessor
         implements ItemProcessor<FileIngestionResult, FileIngestionResult> {
 
     private final DocumentDecisionPolicy decisionPolicy;
-    private final ChunkDecisionService chunkDecisionService;
+    private final ChunkDecisionEvaluator chunkDecisionEvaluator;
     private final Counter retainedChunksCounter;
     private final Counter droppedChunksCounter;
 
     public DocumentDecisionFilterItemProcessor(
             DocumentDecisionPolicy decisionPolicy,
-            ChunkDecisionService chunkDecisionService,
+            ChunkDecisionEvaluator chunkDecisionEvaluator,
             String domainTag,
             MeterRegistry meterRegistry) {
 
         this.decisionPolicy =
                 Objects.requireNonNull(decisionPolicy, "documentDecisionPolicy must not be null");
-        this.chunkDecisionService =
+        this.chunkDecisionEvaluator =
                 Objects.requireNonNull(
-                        chunkDecisionService, "chunkDecisionService must not be null");
+                        chunkDecisionEvaluator, "chunkDecisionEvaluator must not be null");
         Objects.requireNonNull(domainTag, "domainTag must not be null");
         Objects.requireNonNull(meterRegistry, "meterRegistry must not be null");
 
@@ -58,7 +58,8 @@ public class DocumentDecisionFilterItemProcessor
         if (!decisionPolicy.enabled()) {
             return item;
         }
-        List<Document> retainedDocs = chunkDecisionService.decide(item.documents(), decisionPolicy);
+        List<Document> retainedDocs =
+                chunkDecisionEvaluator.decide(item.documents(), decisionPolicy);
 
         recordMetricsAndLog(item, item.documentCount(), retainedDocs.size());
 

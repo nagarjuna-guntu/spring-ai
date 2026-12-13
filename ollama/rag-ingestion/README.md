@@ -29,9 +29,9 @@ below:
       `startTime` and `endTime` when available. `endTime` is `null`
       while the execution is still running; use `status` to determine whether it has
       reached a terminal state.
-* **Incremental Fingerprint Tracking (`ingested_file_log`):**
-    * `IngestedFileLogTrackingService` checks file fingerprints (`file_path`, `last_modified_time`, `file_size`) and
-      `IngestionStatus` (`PROCESSING`, `COMPLETED`, `FAILED`) in PostgreSQL so `ItemReader`s only emit new or modified
+* **Incremental Fingerprint Tracking (`file_ingestion_record`):**
+    * `FileIngestionTrackingQueryService` checks file fingerprints (`relative_path`, `last_modified_at`,
+      `file_size_bytes`) and `IngestionStatus` (`PROCESSING`, `COMPLETED`, `FAILED`) in PostgreSQL so `ItemReader`s only emit new or modified
       files[cite: 12, 13, 15, 20, 21].
 * **Dual-Domain ETL Lanes:**
     * **Spring Boot Docs (`SPRING_BOOT_DOCS`):** Reads `.pdf`, `.docx`, `.txt`, and `.adoc` files via
@@ -42,7 +42,7 @@ below:
       (`yes_no` filter via `d1-omni:600m` with `score` omitted so edge-case rules are not penalized), and writes chunks
       to `public.board_game_vectors` and Lucene (`.../lucene/board-games`)[cite: 1, 21, 22].
 * **Resilience, Retries & Lifecycle Listeners:**
-    * Configured with step-level `RetryPolicy` (`IngestionRetryListener`), `SkipPolicy`, `IngestionTrackingListener`
+    * Configured with step-level `RetryPolicy` (`IngestionRetryListener`), `SkipPolicy`, `FileIngestionTrackingListener`
       (`beforeProcess` -> `PROCESSING`, `afterWrite` -> `COMPLETED`, `onSkip` -> `FAILED`), and
       `IngestionJobExecutionListener` (cleans up remaining `PROCESSING` records to `FAILED` on `STOPPED`, `FAILED`, or
       `ABANDONED` jobs)[cite: 9, 14, 17, 18, 19, 21].

@@ -58,10 +58,11 @@ public class BoardGameDocumentItemProcessor
     public @Nullable FileIngestionResult process(BoardGameFile file) {
         // Implementation for processing the board game file and splitting it into documents
         String normalizedGameID = file.validateGameId(); // Validate and get the normalized game ID
-        List<Document> chunks = splitDocuments(file);
+        List<Document> chunks = readAndSplitDocuments(file);
         String sourceId = file.sourceId();
         var baseMetadata = file.toBaseMetadata();
-        var enrichedChunks = documentMapper.toDocuments(chunks, baseMetadata, sourceId);
+        var enrichedChunks =
+                documentMapper.mapChunksToIngestionDocuments(chunks, baseMetadata, sourceId);
 
         log.atInfo()
                 .addKeyValue("relativePath", file.path().normalize())
@@ -75,7 +76,7 @@ public class BoardGameDocumentItemProcessor
         return FileIngestionResult.of(file.metadata(), enrichedChunks);
     }
 
-    private List<Document> splitDocuments(BoardGameFile file) {
+    private List<Document> readAndSplitDocuments(BoardGameFile file) {
         var resource = new FileSystemResource(file.path());
         var documentReader = new TikaDocumentReader(resource);
         List<Document> documents = documentReadTimer.record(documentReader::read);

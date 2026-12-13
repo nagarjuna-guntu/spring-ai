@@ -55,11 +55,12 @@ public class SpringBootDocsItemProcessor
 
     @Override
     public @Nullable FileIngestionResult process(SpringBootDocFile file) {
-        List<Document> chunks = splitDocuments(file);
+        List<Document> chunks = readAndSplitDocuments(file);
         String sourceId = file.sourceId();
         var sourceMetadata = file.toBaseMetadata();
         // 3. Add source metadata to each chunk
-        var enrichedChunks = documentMapper.toDocuments(chunks, sourceMetadata, sourceId);
+        var enrichedChunks =
+                documentMapper.mapChunksToIngestionDocuments(chunks, sourceMetadata, sourceId);
 
         log.atInfo()
                 .addKeyValue("relativePath", file.path().normalize())
@@ -72,7 +73,7 @@ public class SpringBootDocsItemProcessor
         return FileIngestionResult.of(file.metadata(), enrichedChunks);
     }
 
-    private List<Document> splitDocuments(SpringBootDocFile file) {
+    private List<Document> readAndSplitDocuments(SpringBootDocFile file) {
         var resource = new FileSystemResource(file.path());
         TikaDocumentReader documentReader = new TikaDocumentReader(resource);
         List<Document> documents = documentReadTimer.record(documentReader::read);

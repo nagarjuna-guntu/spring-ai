@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit;
 @NullMarked
 public class FileMetadataService {
 
-    public FileMetadata getMetadata(
+    public FileMetadata readFileMetadata(
             IngestionDomain ingestionDomain, Path rootDirectory, Path file) {
 
         Assert.notNull(ingestionDomain, "Ingestion domain must not be null");

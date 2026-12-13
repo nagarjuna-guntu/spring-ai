@@ -26,7 +26,7 @@ public record DocumentDecisionOutcome(
         Assert.notNull(score, "score must not be null");
     }
 
-    public static DocumentDecisionOutcome from(
+    public static DocumentDecisionOutcome fromResponse(
             DecisionResponse response, DocumentDecisionPolicy policy) {
         Assert.notNull(response, "response must not be null");
         Assert.notNull(policy, "policy must not be null");

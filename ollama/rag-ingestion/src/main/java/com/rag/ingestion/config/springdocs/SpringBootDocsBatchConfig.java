@@ -1,13 +1,13 @@
 package com.rag.ingestion.config.springdocs;
 
+import com.rag.ingestion.batch.common.FileIngestionTrackingListener;
 import com.rag.ingestion.batch.common.IngestionJobExecutionListener;
 import com.rag.ingestion.batch.common.IngestionRetryListener;
-import com.rag.ingestion.batch.common.IngestionTrackingListener;
 import com.rag.ingestion.batch.springdocs.SpringBootDocFile;
 import com.rag.ingestion.batch.springdocs.SpringBootDocsItemReader;
 import com.rag.ingestion.config.common.BatchSkipPolicyFactory;
 import com.rag.ingestion.domain.file.FileIngestionResult;
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingManager;
+import com.rag.ingestion.domain.tracking.FileIngestionStatusRecorder;
 
 import org.springframework.batch.core.configuration.annotation.JobParameter;
 import org.springframework.batch.core.configuration.annotation.StepScope;
@@ -36,11 +36,11 @@ public class SpringBootDocsBatchConfig {
 
     @Bean
     @StepScope
-    public IngestionTrackingListener<SpringBootDocFile> springBootDocFileIngestionTrackingListener(
-            IngestedFileLogTrackingManager ingestedFileLogTrackingManager,
+    public FileIngestionTrackingListener<SpringBootDocFile> springBootDocFileIngestionTrackingListener(
+            FileIngestionStatusRecorder fileIngestionStatusRecorder,
             @JobParameter("ingestionRequestId") String ingestionRequestId) {
-        return new IngestionTrackingListener<>(
-                ingestedFileLogTrackingManager, SpringBootDocFile::metadata, ingestionRequestId);
+        return new FileIngestionTrackingListener<>(
+                fileIngestionStatusRecorder, SpringBootDocFile::metadata, ingestionRequestId);
     }
 
     @Bean
@@ -56,7 +56,7 @@ public class SpringBootDocsBatchConfig {
             @Qualifier("ingestionRetryPolicy") RetryPolicy ingestionRetryPolicy,
             IngestionRetryListener ingestionRetryListener,
             BatchSkipPolicyFactory batchSkipPolicyFactory,
-            IngestionTrackingListener<SpringBootDocFile>
+            FileIngestionTrackingListener<SpringBootDocFile>
                     springBootDocFileIngestionTrackingListener) {
 
         SkipPolicy skipPolicy =

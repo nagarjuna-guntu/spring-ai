@@ -12,7 +12,7 @@ public record ChoiceOutcome(boolean passed, @Nullable String value, @Nullable Do
     public static ChoiceOutcome from(DecisionResponse response, DocumentDecisionPolicy policy) {
 
         String choiceKey = DocumentDecisionPolicy.CHOICE_KEY;
-        return policy.isChoiceDecisionEnabled() && response.hasAnswer(choiceKey)
+        return policy.hasChoiceQuestion() && response.hasAnswer(choiceKey)
                 ? fromAnswer(response.getAnswer(choiceKey), policy.minChoiceProbability())
                 : NONE;
     }

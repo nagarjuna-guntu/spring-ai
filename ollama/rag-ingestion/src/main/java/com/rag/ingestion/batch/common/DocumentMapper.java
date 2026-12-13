@@ -37,7 +37,7 @@ public class DocumentMapper {
         };
     }
 
-    public List<Document> toDocuments(
+    public List<Document> mapChunksToIngestionDocuments(
             List<Document> chunks, Map<String, Object> baseMetadata, String sourceId) {
 
         Assert.notEmpty(chunks, "Document chunks must not be empty");
@@ -49,12 +49,12 @@ public class DocumentMapper {
                 .toList();
     }
 
-    public Document enrichWithDecisionOutcomeMetaData(
-            Document originalDocument, DocumentDecisionOutcome decisionOutcome) {
-        Assert.notNull(originalDocument, "Original document cannot be null");
+    public Document withDecisionMetadata(
+            Document document, DocumentDecisionOutcome decisionOutcome) {
+        Assert.notNull(document, "Original document cannot be null");
         Assert.notNull(decisionOutcome, "Decision outcome cannot be null");
 
-        var updatedMetadata = new HashMap<>(originalDocument.getMetadata());
+        var updatedMetadata = new HashMap<>(document.getMetadata());
 
         updatedMetadata.put(META_QUALITY_PASSED, true);
         putIfNonNull(updatedMetadata, META_YES_NO_SCORE, decisionOutcome.yesNo().probability());
@@ -70,7 +70,7 @@ public class DocumentMapper {
             putIfNonNull(updatedMetadata, META_SCALE_LEVEL, decisionOutcome.score().nearestLevel());
         }
 
-        return originalDocument.mutate().metadata(updatedMetadata).build();
+        return document.mutate().metadata(updatedMetadata).build();
     }
 
     private void putIfNonNull(Map<String, Object> map, String key, @Nullable Object value) {

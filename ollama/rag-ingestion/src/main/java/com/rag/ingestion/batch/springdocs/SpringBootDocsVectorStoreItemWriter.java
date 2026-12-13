@@ -21,13 +21,13 @@ import java.util.List;
 @Component
 @NullMarked
 @Slf4j
-public class SpringDocsItemWriter implements ItemWriter<FileIngestionResult> {
+public class SpringBootDocsVectorStoreItemWriter implements ItemWriter<FileIngestionResult> {
 
     public static final String SOURCE_FILE_PATH = "sourceFilePath";
     private final VectorStore vectorStore;
     private final DistributionSummary documentCountSummary;
 
-    public SpringDocsItemWriter(
+    public SpringBootDocsVectorStoreItemWriter(
             @Qualifier("springDocsVectorStore") VectorStore vectorStore,
             MeterRegistry meterRegistry) {
         this.vectorStore = vectorStore;

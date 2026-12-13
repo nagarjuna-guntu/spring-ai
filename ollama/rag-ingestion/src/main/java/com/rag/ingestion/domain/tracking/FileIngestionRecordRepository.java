@@ -15,20 +15,21 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface IngestedFileLogRepository extends ListCrudRepository<IngestedFileLog, Long> {
+public interface FileIngestionRecordRepository
+        extends ListCrudRepository<FileIngestionRecord, Long> {
 
-    Optional<IngestedFileLog> findByIngestionDomainAndFilePath(
-            IngestionDomain ingestionDomain, String filePath);
+    Optional<FileIngestionRecord> findByIngestionDomainAndRelativePath(
+            IngestionDomain ingestionDomain, String relativePath);
 
-    boolean existsByIngestionDomainAndFilePathAndLastModifiedTimeAndFileSizeAndIngestionStatus(
+    boolean existsByIngestionDomainAndRelativePathAndLastModifiedAtAndFileSizeBytesAndStatus(
             IngestionDomain ingestionDomain,
-            String filePath,
-            Instant lastModifiedTime,
-            long fileSize,
-            IngestionStatus ingestionStatus);
+            String relativePath,
+            Instant lastModifiedAt,
+            long fileSizeBytes,
+            IngestionStatus status);
 
     default boolean existsUnchangedWithStatus(FileMetadata metadata, IngestionStatus status) {
-        return existsByIngestionDomainAndFilePathAndLastModifiedTimeAndFileSizeAndIngestionStatus(
+        return existsByIngestionDomainAndRelativePathAndLastModifiedAtAndFileSizeBytesAndStatus(
                 metadata.domain(),
                 metadata.relativePath(),
                 metadata.lastModifiedTime(),
@@ -36,23 +37,23 @@ public interface IngestedFileLogRepository extends ListCrudRepository<IngestedFi
                 status);
     }
 
-    List<IngestedFileLog> findAllByIngestionDomain(IngestionDomain ingestionDomain);
+    List<FileIngestionRecord> findAllByIngestionDomain(IngestionDomain ingestionDomain);
 
-    List<IngestedFileLog> findAllByIngestionDomainAndIngestionStatus(
-            IngestionDomain ingestionDomain, IngestionStatus ingestionStatus);
+    List<FileIngestionRecord> findAllByIngestionDomainAndStatus(
+            IngestionDomain ingestionDomain, IngestionStatus status);
 
     @Modifying
     @Query(
             """
-            UPDATE ingested_file_log
+            UPDATE file_ingestion_record
                 SET status = 'FAILED',
                     last_error = :errorMessage,
                     updated_at = CURRENT_TIMESTAMP,
                     version = version + 1
-                WHERE ingestion_request_id = :ingestionRequestId
+                WHERE last_ingestion_request_id = :lastIngestionRequestId
                   AND status = 'PROCESSING'
             """)
-    int markProcessingFilesFailed(
-            @Param("ingestionRequestId") String ingestionRequestId,
+    int markProcessingFilesAsFailedByRequestId(
+            @Param("lastIngestionRequestId") String lastIngestionRequestId,
             @Param("errorMessage") String errorMessage);
 }

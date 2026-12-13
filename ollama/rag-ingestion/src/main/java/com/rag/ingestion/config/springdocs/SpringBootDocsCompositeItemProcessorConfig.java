@@ -1,7 +1,7 @@
 package com.rag.ingestion.config.springdocs;
 
 import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessor;
-import com.rag.ingestion.batch.common.DocumentDecisionFilterItemProcessorFactory;
+import com.rag.ingestion.batch.common.DecisionFilterProcessorFactory;
 import com.rag.ingestion.batch.springdocs.SpringBootDocFile;
 import com.rag.ingestion.batch.springdocs.SpringBootDocsItemProcessor;
 import com.rag.ingestion.domain.file.FileIngestionResult;
@@ -24,7 +24,7 @@ public class SpringBootDocsCompositeItemProcessorConfig {
 
     @Bean("springDocsDecisionFilterItemProcessor")
     DocumentDecisionFilterItemProcessor springDocsDecisionFilterItemProcessor(
-            DocumentDecisionFilterItemProcessorFactory factory) {
+            DecisionFilterProcessorFactory factory) {
 
         return factory.createProcessor(
                 springBootDocsProperties.decisionFilter(), "spring-boot-docs");

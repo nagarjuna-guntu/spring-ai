@@ -1,6 +1,6 @@
 package com.rag.ingestion.batch.common;
 
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingManager;
+import com.rag.ingestion.domain.tracking.FileIngestionStatusRecorder;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,11 +18,10 @@ public class IngestionJobExecutionListener implements JobExecutionListener {
 
     private static final String INGESTION_REQUEST_ID = "ingestionRequestId";
 
-    private final IngestedFileLogTrackingManager ingestedFileLogTrackingManager;
+    private final FileIngestionStatusRecorder fileIngestionStatusRecorder;
 
-    public IngestionJobExecutionListener(
-            IngestedFileLogTrackingManager ingestedFileLogTrackingManager) {
-        this.ingestedFileLogTrackingManager = ingestedFileLogTrackingManager;
+    public IngestionJobExecutionListener(FileIngestionStatusRecorder fileIngestionStatusRecorder) {
+        this.fileIngestionStatusRecorder = fileIngestionStatusRecorder;
     }
 
     private static Throwable getFailure(JobExecution jobExecution, String jobName) {
@@ -77,15 +76,11 @@ public class IngestionJobExecutionListener implements JobExecutionListener {
 
     private void markRemainingFilesFailed(
             JobExecution jobExecution, String jobName, String ingestionRequestId) {
-
         Throwable failure = getFailure(jobExecution, jobName);
-
         try {
-
             int updatedCount =
-                    ingestedFileLogTrackingManager.markProcessingFilesFailed(
+                    fileIngestionStatusRecorder.markProcessingFilesAsFailedByRequestId(
                             ingestionRequestId, failure);
-
             if (jobExecution.getStatus() == BatchStatus.STOPPED) {
                 log.atWarn()
                         .addKeyValue("jobName", jobName)
@@ -100,7 +95,6 @@ public class IngestionJobExecutionListener implements JobExecutionListener {
                         .addKeyValue("updatedCount", updatedCount)
                         .log("Ingestion job failed; marked remaining PROCESSING files as FAILED.");
             }
-
         } catch (RuntimeException e) {
             // Do not hide the original job failure if tracking cleanup also fails.
             log.atError()

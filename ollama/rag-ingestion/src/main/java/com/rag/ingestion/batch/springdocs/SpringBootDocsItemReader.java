@@ -5,7 +5,7 @@ import com.rag.ingestion.domain.common.IngestionDomain;
 import com.rag.ingestion.domain.file.FileFingerprint;
 import com.rag.ingestion.domain.file.FileMetadata;
 import com.rag.ingestion.domain.file.FileMetadataService;
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingService;
+import com.rag.ingestion.domain.tracking.FileIngestionTrackingQueryService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,7 +33,7 @@ public class SpringBootDocsItemReader implements ItemStreamReader<SpringBootDocF
 
     private final SpringBootDocsProperties springBootDocsProperties;
     private final FileMetadataService fileMetadataService;
-    private final IngestedFileLogTrackingService ingestedFileLogTrackingService;
+    private final FileIngestionTrackingQueryService fileIngestionTrackingQueryService;
 
     private int currentIndex;
     private List<SpringBootDocFile> candidateFiles = Collections.emptyList();
@@ -41,10 +41,10 @@ public class SpringBootDocsItemReader implements ItemStreamReader<SpringBootDocF
     public SpringBootDocsItemReader(
             SpringBootDocsProperties springBootDocsProperties,
             FileMetadataService fileMetadataService,
-            IngestedFileLogTrackingService ingestedFileLogTrackingService) {
+            FileIngestionTrackingQueryService fileIngestionTrackingQueryService) {
         this.springBootDocsProperties = springBootDocsProperties;
         this.fileMetadataService = fileMetadataService;
-        this.ingestedFileLogTrackingService = ingestedFileLogTrackingService;
+        this.fileIngestionTrackingQueryService = fileIngestionTrackingQueryService;
     }
 
     private static boolean isNewOrModified(
@@ -102,7 +102,7 @@ public class SpringBootDocsItemReader implements ItemStreamReader<SpringBootDocF
     }
 
     private List<SpringBootDocFile> discoverCandidateFiles(Path rootDirectory) throws IOException {
-        var completedFingerprints = findCompletedFilesByFingerprints();
+        var completedFingerprints = findCompletedFileFingerprints();
         try (Stream<Path> paths = Files.walk(rootDirectory)) {
             return paths.filter(Files::isRegularFile)
                     .filter(this::isSupportedFile)
@@ -115,7 +115,7 @@ public class SpringBootDocsItemReader implements ItemStreamReader<SpringBootDocF
     }
 
     private FileMetadata getFileMetadata(Path rootDirectory, Path file) {
-        return fileMetadataService.getMetadata(SPRING_BOOT_DOCS_DOMAIN, rootDirectory, file);
+        return fileMetadataService.readFileMetadata(SPRING_BOOT_DOCS_DOMAIN, rootDirectory, file);
     }
 
     private SpringBootDocFile toSpringBootDocFile(FileMetadata metadata) {
@@ -124,11 +124,11 @@ public class SpringBootDocsItemReader implements ItemStreamReader<SpringBootDocF
     }
 
     private boolean needsIngestion(FileMetadata fileMetadata) {
-        return ingestedFileLogTrackingService.needsIngestion(fileMetadata);
+        return fileIngestionTrackingQueryService.needsIngestion(fileMetadata);
     }
 
-    private Set<FileFingerprint> findCompletedFilesByFingerprints() {
-        return ingestedFileLogTrackingService.findCompletedFilesByFingerprints(
+    private Set<FileFingerprint> findCompletedFileFingerprints() {
+        return fileIngestionTrackingQueryService.findCompletedFileFingerprints(
                 SPRING_BOOT_DOCS_DOMAIN);
     }
 

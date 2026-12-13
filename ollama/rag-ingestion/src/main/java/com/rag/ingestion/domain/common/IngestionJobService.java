@@ -55,7 +55,7 @@ public class IngestionJobService {
     }
 
     @ConcurrencyLimit(1)
-    public IngestionJobResponse start(IngestionJobRequest jobRequest) throws Exception {
+    public IngestionJobResponse startIngestionJob(IngestionJobRequest jobRequest) throws Exception {
         Job job = jobRegistry.getJob(jobRequest.ingestionType());
         boolean isAlreadyRunning =
                 jobRepository.findRunningJobExecutions(job.getName()).stream()
@@ -71,7 +71,7 @@ public class IngestionJobService {
         var jobParametersBuilder = new JobParametersBuilder();
         jobParametersBuilder.addString(REQUEST_LABEL, jobRequest.requestLabel(), false);
         String ingestionRequestId =
-                generateJobIngestionRequestId(job.getName(), jobRequest.requestLabel());
+                createIngestionRequestId(job.getName(), jobRequest.requestLabel());
         jobParametersBuilder.addString(INGESTION_REQUEST_ID, ingestionRequestId, true);
         JobParameters jobParameters = jobParametersBuilder.toJobParameters();
         var jobExecution = jobOperator.start(job, jobParameters);
@@ -85,10 +85,10 @@ public class IngestionJobService {
                 .addKeyValue("ingestionRequestId", jobIngestionRequestId)
                 .log("Ingestion job submitted.");
 
-        return toIngestionResponse(jobExecution, null, false);
+        return toIngestionJobResponse(jobExecution, null, false);
     }
 
-    public IngestionJobResponse stopByIngestionType(
+    public IngestionJobResponse requestStopByIngestionType(
             IngestionType ingestionType, @Nullable String reason) {
         String jobName = jobRegistry.getJob(ingestionType).getName();
 
@@ -97,7 +97,7 @@ public class IngestionJobService {
                         .filter(jobExecution ->
                                 STOPPABLE_STATUSES.contains(jobExecution.getStatus()))
                         .max(Comparator.comparingLong(JobExecution::getId))
-                        .filter(this::stopExecution)
+                        .filter(this::requestExecutionStop)
                         .orElseThrow(() -> new IngestionJobNotStoppableException(jobName));
         String jobIngestionRequestId =
                 execution
@@ -111,10 +111,10 @@ public class IngestionJobService {
                 .addKeyValue("stopReason", reason)
                 .log("Stop signal sent to running ingestion job.");
 
-        return toIngestionResponse(execution, reason, true);
+        return toIngestionJobResponse(execution, reason, true);
     }
 
-    public IngestionJobStatusResponse getExecutionStatus(long executionId) {
+    public IngestionJobStatusResponse getIngestionExecutionStatus(long executionId) {
         JobExecution execution = jobRepository.getJobExecution(executionId);
         if (execution == null) {
             throw new IngestionJobExecutionNotFoundException(executionId);
@@ -132,7 +132,7 @@ public class IngestionJobService {
                 execution.getEndTime());
     }
 
-    private IngestionJobResponse toIngestionResponse(
+    private IngestionJobResponse toIngestionJobResponse(
             JobExecution execution, @Nullable String reason, boolean stopSignalAccepted) {
 
         var jobParameters = execution.getJobParameters();
@@ -152,7 +152,7 @@ public class IngestionJobService {
                 stopSignalAccepted);
     }
 
-    private boolean stopExecution(JobExecution execution) {
+    private boolean requestExecutionStop(JobExecution execution) {
         try {
             return jobOperator.stop(execution);
         } catch (JobExecutionNotRunningException exception) {
@@ -163,7 +163,7 @@ public class IngestionJobService {
         }
     }
 
-    private String generateJobIngestionRequestId(String jobName, String requestLabel) {
+    private String createIngestionRequestId(String jobName, String requestLabel) {
         return "%s-%s-%s-%s"
                 .formatted(
                         jobName,

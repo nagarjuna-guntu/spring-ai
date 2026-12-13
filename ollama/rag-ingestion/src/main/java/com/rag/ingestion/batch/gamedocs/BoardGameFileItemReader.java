@@ -5,7 +5,7 @@ import com.rag.ingestion.domain.common.IngestionDomain;
 import com.rag.ingestion.domain.file.FileFingerprint;
 import com.rag.ingestion.domain.file.FileMetadata;
 import com.rag.ingestion.domain.file.FileMetadataService;
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingService;
+import com.rag.ingestion.domain.tracking.FileIngestionTrackingQueryService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,7 +33,7 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
 
     private final BoardGameDocsProperties boardGameDocsProperties;
     private final FileMetadataService fileMetadataService;
-    private final IngestedFileLogTrackingService ingestedFileLogTrackingService;
+    private final FileIngestionTrackingQueryService fileIngestionTrackingQueryService;
 
     private List<BoardGameFile> candidateFiles = Collections.emptyList();
     private int currentIndex;
@@ -41,17 +41,17 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
     public BoardGameFileItemReader(
             BoardGameDocsProperties boardGameDocsProperties,
             FileMetadataService fileMetadataService,
-            IngestedFileLogTrackingService ingestedFileLogTrackingService) {
+            FileIngestionTrackingQueryService fileIngestionTrackingQueryService) {
 
         this.boardGameDocsProperties = boardGameDocsProperties;
         this.fileMetadataService = fileMetadataService;
-        this.ingestedFileLogTrackingService = ingestedFileLogTrackingService;
+        this.fileIngestionTrackingQueryService = fileIngestionTrackingQueryService;
     }
 
     /**
      * Checks whether a file on disk requires ingestion by comparing its current fingerprint (e.g.,
      * relative path + content hash/size/last-modified) against all fingerprints already recorded
-     * with status {@code COMPLETED} in {@code ingested_file_log}.
+     * with status {@code COMPLETED} in {@code file_ingestion_record}.
      *
      * <p>Returns {@code true} if the file is:
      *
@@ -111,7 +111,7 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
      */
     private List<BoardGameFile> discoverCandidateFiles(Path rootDirectory) throws IOException {
 
-        var completedFingerprints = findCompletedFilesByFingerprints();
+        var completedFingerprints = findCompletedFileFingerprints();
         try (Stream<Path> paths = Files.walk(rootDirectory)) {
             return paths.filter(Files::isRegularFile)
                     .filter(this::isSupportedFile)
@@ -140,17 +140,18 @@ public class BoardGameFileItemReader implements ItemStreamReader<BoardGameFile> 
     }
 
     private boolean needsIngestion(FileMetadata fileMetadata) {
-        return ingestedFileLogTrackingService.needsIngestion(fileMetadata);
+        return fileIngestionTrackingQueryService.needsIngestion(fileMetadata);
     }
 
     // Load all COMPLETED file fingerprints for this domain in a single query to avoid N+1 DB
     // lookups while scanning the directory tree.
-    private Set<FileFingerprint> findCompletedFilesByFingerprints() {
-        return ingestedFileLogTrackingService.findCompletedFilesByFingerprints(BOARD_GAMES_DOMAIN);
+    private Set<FileFingerprint> findCompletedFileFingerprints() {
+        return fileIngestionTrackingQueryService.findCompletedFileFingerprints(
+                BOARD_GAMES_DOMAIN);
     }
 
     private FileMetadata getFileMetadata(Path rootDirectory, Path file) {
-        return fileMetadataService.getMetadata(BOARD_GAMES_DOMAIN, rootDirectory, file);
+        return fileMetadataService.readFileMetadata(BOARD_GAMES_DOMAIN, rootDirectory, file);
     }
 
     private boolean isSupportedFile(Path path) {

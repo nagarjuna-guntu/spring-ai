@@ -2,7 +2,7 @@ package com.rag.ingestion.batch.common;
 
 import com.rag.ingestion.domain.file.FileIngestionResult;
 import com.rag.ingestion.domain.file.FileMetadata;
-import com.rag.ingestion.domain.tracking.IngestedFileLogTrackingManager;
+import com.rag.ingestion.domain.tracking.FileIngestionStatusRecorder;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,33 +12,40 @@ import org.springframework.batch.core.listener.ItemProcessListener;
 import org.springframework.batch.core.listener.ItemWriteListener;
 import org.springframework.batch.core.listener.SkipListener;
 import org.springframework.batch.infrastructure.item.Chunk;
+import org.springframework.util.Assert;
 
+import java.util.Objects;
 import java.util.function.Function;
 
 @NullMarked
 @Slf4j
-public class IngestionTrackingListener<T>
+public class FileIngestionTrackingListener<T>
         implements ItemProcessListener<T, FileIngestionResult>,
                 ItemWriteListener<FileIngestionResult>,
                 SkipListener<T, FileIngestionResult> {
 
-    private final IngestedFileLogTrackingManager ingestedFileLogTrackingManager;
+    private final FileIngestionStatusRecorder fileIngestionStatusRecorder;
     private final Function<T, FileMetadata> metadataExtractor;
     private final String ingestionRequestId;
 
-    public IngestionTrackingListener(
-            IngestedFileLogTrackingManager ingestedFileLogTrackingManager,
+    public FileIngestionTrackingListener(
+            FileIngestionStatusRecorder fileIngestionStatusRecorder,
             Function<T, FileMetadata> metadataExtractor,
             String ingestionRequestId) {
-        this.ingestedFileLogTrackingManager = ingestedFileLogTrackingManager;
-        this.metadataExtractor = metadataExtractor;
+        this.fileIngestionStatusRecorder =
+                Objects.requireNonNull(
+                        fileIngestionStatusRecorder,
+                        "fileIngestionStatusRecorder must not be null");
+        this.metadataExtractor =
+                Objects.requireNonNull(metadataExtractor, "metadataExtractor must not be null");
+        Assert.hasText(ingestionRequestId, "ingestionRequestId must not be blank");
         this.ingestionRequestId = ingestionRequestId;
     }
 
     @Override
     public void beforeProcess(T item) {
         FileMetadata metadata = metadataExtractor.apply(item);
-        ingestedFileLogTrackingManager.markProcessing(metadata, ingestionRequestId);
+        fileIngestionStatusRecorder.markProcessing(metadata, ingestionRequestId);
 
         log.atDebug()
                 .addKeyValue("ingestionRequestId", ingestionRequestId)
@@ -50,7 +57,7 @@ public class IngestionTrackingListener<T>
     public void afterProcess(T item, @Nullable FileIngestionResult result) {
         if (FileIngestionResult.isNullProcessorResult(result)) {
             FileMetadata metadata = metadataExtractor.apply(item);
-            ingestedFileLogTrackingManager.markCompleted(metadata, 0);
+            fileIngestionStatusRecorder.markCompleted(metadata, 0);
 
             log.atInfo()
                     .addKeyValue("ingestionRequestId", ingestionRequestId)
@@ -67,7 +74,7 @@ public class IngestionTrackingListener<T>
     public void afterWrite(Chunk<? extends FileIngestionResult> chunk) {
         chunk.getItems()
                 .forEach(item ->
-                        ingestedFileLogTrackingManager.markCompleted(
+                        fileIngestionStatusRecorder.markCompleted(
                                 item.metadata(), item.documentCount()));
 
         log.atDebug()
@@ -86,7 +93,7 @@ public class IngestionTrackingListener<T>
     @Override
     public void onSkipInProcess(T item, Throwable throwable) {
         FileMetadata metaData = metadataExtractor.apply(item);
-        ingestedFileLogTrackingManager.markFailedIfProcessing(metaData, throwable);
+        fileIngestionStatusRecorder.markFailedIfStillProcessing(metaData, throwable);
 
         log.atWarn()
                 .setCause(throwable)
@@ -100,7 +107,7 @@ public class IngestionTrackingListener<T>
     @Override
     public void onSkipInWrite(FileIngestionResult fileIngestionResult, Throwable throwable) {
 
-        ingestedFileLogTrackingManager.markFailedIfProcessing(
+        fileIngestionStatusRecorder.markFailedIfStillProcessing(
                 fileIngestionResult.metadata(), throwable);
 
         log.atWarn()

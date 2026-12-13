@@ -14,12 +14,12 @@ import java.util.Objects;
 @NullMarked
 @Component
 @Slf4j
-public class DocumentDecisionFilterItemProcessorFactory {
+public class DecisionFilterProcessorFactory {
     private final DecisionModelClient decisionModelClient;
     private final DocumentMapper documentMapper;
     private final MeterRegistry meterRegistry;
 
-    public DocumentDecisionFilterItemProcessorFactory(
+    public DecisionFilterProcessorFactory(
             DecisionModelClient decisionModelClient,
             DocumentMapper documentMapper,
             MeterRegistry meterRegistry) {
@@ -41,21 +41,21 @@ public class DocumentDecisionFilterItemProcessorFactory {
 
         logDecisionPolicy(domainTag, decisionPolicy);
 
-        ChunkDecisionService decisionService =
-                new ChunkDecisionService(
+        ChunkDecisionEvaluator chunkDecisionEvaluator =
+                new ChunkDecisionEvaluator(
                         decisionModelClient, documentMapper, domainTag, meterRegistry);
 
         return new DocumentDecisionFilterItemProcessor(
-                decisionPolicy, decisionService, domainTag, meterRegistry);
+                decisionPolicy, chunkDecisionEvaluator, domainTag, meterRegistry);
     }
 
     private void logDecisionPolicy(String domainTag, DocumentDecisionPolicy decisionPolicy) {
-        var questions = decisionPolicy.questions();
+        var questions = decisionPolicy.toQuestionMap();
         log.atDebug()
                 .addKeyValue("domain", domainTag)
                 .addKeyValue("policyEnabled", decisionPolicy.enabled())
-                .addKeyValue("choiceEnabled", decisionPolicy.isChoiceDecisionEnabled())
-                .addKeyValue("scoreEnabled", decisionPolicy.isScoreDecisionEnabled())
+                .addKeyValue("choiceEnabled", decisionPolicy.hasChoiceQuestion())
+                .addKeyValue("scoreEnabled", decisionPolicy.hasScoreQuestion())
                 .addKeyValue("questionCount", questions.size())
                 .addKeyValue("questionKeys", questions.keySet())
                 .addKeyValue("minYesNoScore", decisionPolicy.yesNoScoreThreshold())
