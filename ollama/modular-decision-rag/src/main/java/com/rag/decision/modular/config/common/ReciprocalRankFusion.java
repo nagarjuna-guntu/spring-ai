@@ -15,7 +15,7 @@ public final class ReciprocalRankFusion {
     private ReciprocalRankFusion() {}
 
     // Implementation for reciprocal rank fusion
-    public static List<Document> fuse(List<List<Document>> documents, int topK) {
+    public static List<Document> fuseRankedLists(List<List<Document>> documents, int topK) {
 
         // Inner record to hold document ID, document, and its RRF score
         record ScoredDocument(String documentId, Document document, double score) {

@@ -3,7 +3,7 @@ package com.rag.decision.modular.domain.common;
 import org.springframework.stereotype.Component;
 
 @Component
-public class RagSessionIdFactory {
+public class AssistantSessionIdFactory {
 
     public String forBoardGame(String username, String gameId) {
         return "games:%s:%s".formatted(username, gameId);

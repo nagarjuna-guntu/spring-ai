@@ -48,10 +48,10 @@ transformations**, **Spring AI Decision Model (`d1-omni:600m`) filtering and rer
 |:----------------------|:---------------------------------------------------------------------------------|:---------------------------------------------------------------------------------|
 | **Endpoint**          | `POST /api/assistant/games/ask`                                                  | `POST /api/assistant/springdocs/ask`                                             |
 | **Metadata Filter**   | `documentType = RULEBOOK AND gameId = <normalized>`                              | `documentType = SPRING_BOOT_DOC`                                                 |
-| **Session Scope**     | `user + gameId` (`RagSessionIdFactory#forBoardGame`)                             | `user` (`RagSessionIdFactory#forSpringDocs`)                                     |
+| **Session Scope**     | `user + gameId` (`AssistantSessionIdFactory#forBoardGame`)                       | `user` (`AssistantSessionIdFactory#forSpringDocs`)                               |
 | **Pre-Retrieval**     | `RewriteQueryTransformer` (`prompts/board-games/rewrite-query.st`)               | `HydeQueryExpander` (`original` + `SpringDocHydeQueryTransformer`)               |
 | **Hybrid Retrieval**  | `pgvector` (`board_game_vectors`) + Lucene RRF (`retrieverTopK = 4`)             | `pgvector` (`spring_doc_vectors`) + Lucene RRF (`retrieverTopK = 5`)             |
-| **Document Joiner**   | `ReciprocalRankFusionPreservingDocumentJoiner` (deduplicates by `docId`, no cap) | `ReciprocalRankFusionPreservingDocumentJoiner` (deduplicates by `docId`, no cap) |
+| **Document Joiner**   | `FirstSeenDocumentJoiner` (deduplicates by `docId`, no cap)                      | `FirstSeenDocumentJoiner` (deduplicates by `docId`, no cap)                      |
 | **Decision Filter**   | *Disabled* (already scoped by `gameId` & `RULEBOOK`)                             | `DecisionDocumentFilter` (`d1-omni:600m`, `dropDocsOnFail = false`)              |
 | **Decision Reranker** | `DecisionDocumentReranker` (`d1-omni:600m`, `topK = 3`, `minScore = 0.50`)       | `DecisionDocumentReranker` (`d1-omni:600m`, `topK = 4`, `minScore = 0.50`)       |
 | **Output Format**     | `AssistantResponse` (Provider-validated JSON schema)                             | `AssistantResponse` (Provider-validated JSON schema)                            |
@@ -164,7 +164,7 @@ modular-decision-rag/
 │       │       │   ├── common/
 │       │       │   │   ├── ChatClientConfig.java                             # JDBC SessionAdvisors + WindowCompactionStrategy + Logger
 │       │       │   │   ├── HybridDocumentRetriever.java                      # pgvector + Lucene RRF fusion per query
-│       │       │   │   └── ReciprocalRankFusionPreservingDocumentJoiner.java # Cross-query deduplication by Document ID
+│       │       │   │   └── FirstSeenDocumentJoiner.java                      # Cross-query deduplication by Document ID
 │       │       │   ├── games/
 │       │       │   │   └── BoardGameRagAdvisorConfig.java                    # Board games advisor wiring
 │       │       │   ├── springdocs/
@@ -180,7 +180,7 @@ modular-decision-rag/
 │       │       │       ├── DecisionRerankerConfig.java
 │       │       │       └── PromptResources.java
 │       │       ├── domain/
-│       │       │   ├── RagSessionIdFactory.java                              # User & domain-scoped session ID generator
+│       │       │   ├── AssistantSessionIdFactory.java                        # User & domain-scoped session ID generator
 │       │       │   ├── games/
 │       │       │   │   └── BoardGameService.java                             # Filter builder + boardGameRagAdvisor invocation
 │       │       │   └── springdocs/

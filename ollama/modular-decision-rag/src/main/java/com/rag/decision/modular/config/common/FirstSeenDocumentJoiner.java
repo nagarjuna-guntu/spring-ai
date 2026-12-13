@@ -13,9 +13,9 @@ import java.util.Map;
 
 @NullMarked
 @Slf4j
-public class ReciprocalRankFusionPreservingDocumentJoiner implements DocumentJoiner {
+public class FirstSeenDocumentJoiner implements DocumentJoiner {
 
-    public ReciprocalRankFusionPreservingDocumentJoiner() {}
+    public FirstSeenDocumentJoiner() {}
 
     public static Builder builder() {
         return new Builder();
@@ -49,8 +49,8 @@ public class ReciprocalRankFusionPreservingDocumentJoiner implements DocumentJoi
 
         private Builder() {}
 
-        public ReciprocalRankFusionPreservingDocumentJoiner build() {
-            return new ReciprocalRankFusionPreservingDocumentJoiner();
+        public FirstSeenDocumentJoiner build() {
+            return new FirstSeenDocumentJoiner();
         }
     }
 }

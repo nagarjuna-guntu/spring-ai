@@ -18,7 +18,7 @@ import java.util.stream.IntStream;
 
 @NullMarked
 @Slf4j
-public class RerankingDocumentPostProcessor implements DocumentPostProcessor {
+public class LlmRelevanceReranker implements DocumentPostProcessor {
     public static final String METADATA_RERANK_SCORE = "llm_rerank_score";
 
     private static final int MIN_RELEVANCE_SCORE = 0;
@@ -59,11 +59,11 @@ public class RerankingDocumentPostProcessor implements DocumentPostProcessor {
     private final int topK;
     private final int minScore;
 
-    public RerankingDocumentPostProcessor(ChatClient.Builder chatClientBuilder, int topK) {
+    public LlmRelevanceReranker(ChatClient.Builder chatClientBuilder, int topK) {
         this(chatClientBuilder, topK, DEFAULT_MIN_SCORE);
     }
 
-    public RerankingDocumentPostProcessor(
+    public LlmRelevanceReranker(
             ChatClient.Builder chatClientBuilder, int topK, int minScore) {
         Assert.notNull(chatClientBuilder, "chatClientBuilder must not be null.");
         Assert.isTrue(topK > 0, "topK must be greater than zero.");
@@ -330,8 +330,8 @@ public class RerankingDocumentPostProcessor implements DocumentPostProcessor {
             return this;
         }
 
-        public RerankingDocumentPostProcessor build() {
-            return new RerankingDocumentPostProcessor(
+        public LlmRelevanceReranker build() {
+            return new LlmRelevanceReranker(
                     Objects.requireNonNull(
                             this.chatClientBuilder, "ChatClient Builder must be configured."),
                     this.topK,

@@ -12,8 +12,8 @@ public record BoardGameQuestion(
     private static final Pattern CLEAN_CHARS = Pattern.compile("[^a-z0-9]+");
     private static final Pattern TRIM_UNDERSCORES = Pattern.compile("^_+|_+$");
 
-    public String normalizeTitle() {
-        // Safe to bypass null check here because the constructor prevents null titles
+    public String normalizedGameId() {
+        // Safe to bypass null check here because the constructor prevents null game IDs
         String lower = this.gameId.toLowerCase(Locale.ROOT);
         String cleaned = CLEAN_CHARS.matcher(lower).replaceAll("_");
         return TRIM_UNDERSCORES.matcher(cleaned).replaceAll("");

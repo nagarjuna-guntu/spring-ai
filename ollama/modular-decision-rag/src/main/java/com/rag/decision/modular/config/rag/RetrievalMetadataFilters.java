@@ -3,8 +3,8 @@ package com.rag.decision.modular.config.rag;
 import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 
-public final class RagFilterExpressions {
-    private RagFilterExpressions() {}
+public final class RetrievalMetadataFilters {
+    private RetrievalMetadataFilters() {}
 
     public static Filter.Expression springDocsFilterExpression() {
         var filter = new FilterExpressionBuilder();

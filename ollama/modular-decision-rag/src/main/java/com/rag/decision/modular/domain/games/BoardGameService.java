@@ -1,7 +1,7 @@
 package com.rag.decision.modular.domain.games;
 
-import com.rag.decision.modular.config.rag.RagFilterExpressions;
-import com.rag.decision.modular.domain.common.RagSessionIdFactory;
+import com.rag.decision.modular.config.rag.RetrievalMetadataFilters;
+import com.rag.decision.modular.domain.common.AssistantSessionIdFactory;
 import com.rag.decision.modular.web.common.AssistantResponse;
 import com.rag.decision.modular.web.games.BoardGameQuestion;
 
@@ -41,12 +41,12 @@ public class BoardGameService {
 
     private final ChatClient chatClient;
     private final Advisor boardGameRagAdvisor;
-    private final RagSessionIdFactory sessionIdFactory;
+    private final AssistantSessionIdFactory sessionIdFactory;
 
     public BoardGameService(
             @Qualifier("chatClient") ChatClient chatClient,
             @Qualifier("boardGameRagAdvisor") Advisor boardGameRagAdvisor,
-            RagSessionIdFactory sessionIdFactory) {
+            AssistantSessionIdFactory sessionIdFactory) {
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient must not be null.");
         this.boardGameRagAdvisor =
                 Objects.requireNonNull(
@@ -61,9 +61,10 @@ public class BoardGameService {
         Assert.hasText(question.gameId(), "gameId must not be empty.");
         Assert.hasText(loggedInUser, "loggedInUser must not be blank.");
 
-        String normalizedGameId = question.normalizeTitle();
+        String normalizedGameId = question.normalizedGameId();
         String sessionId = sessionIdFactory.forBoardGame(loggedInUser, normalizedGameId);
-        var filterExpression = RagFilterExpressions.boardGameFilterExpression(normalizedGameId);
+        var filterExpression =
+                RetrievalMetadataFilters.boardGameFilterExpression(normalizedGameId);
 
         log.atInfo()
                 .addKeyValue("documentType", DOCUMENT_TYPE)
@@ -73,10 +74,10 @@ public class BoardGameService {
                 .addKeyValue("session-id", sessionId)
                 .log("Asking question.");
 
-        return requestAssistantResponse(question, filterExpression, sessionId);
+        return generateAssistantResponse(question, filterExpression, sessionId);
     }
 
-    private AssistantResponse requestAssistantResponse(
+    private AssistantResponse generateAssistantResponse(
             BoardGameQuestion question, Filter.Expression filterExpression, String sessionId) {
         return chatClient
                 .prompt()

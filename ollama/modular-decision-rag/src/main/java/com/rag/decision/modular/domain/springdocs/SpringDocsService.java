@@ -1,7 +1,7 @@
 package com.rag.decision.modular.domain.springdocs;
 
-import com.rag.decision.modular.config.rag.RagFilterExpressions;
-import com.rag.decision.modular.domain.common.RagSessionIdFactory;
+import com.rag.decision.modular.config.rag.RetrievalMetadataFilters;
+import com.rag.decision.modular.domain.common.AssistantSessionIdFactory;
 import com.rag.decision.modular.web.common.AssistantResponse;
 import com.rag.decision.modular.web.springdocs.SpringDocsQuestion;
 
@@ -48,12 +48,12 @@ public class SpringDocsService {
 
     private final ChatClient chatClient;
     private final Advisor springDocRagAdvisor;
-    private final RagSessionIdFactory sessionIdFactory;
+    private final AssistantSessionIdFactory sessionIdFactory;
 
     public SpringDocsService(
             @Qualifier("chatClient") ChatClient chatClient,
             @Qualifier("springDocRagAdvisor") Advisor springDocRagAdvisor,
-            RagSessionIdFactory sessionIdFactory) {
+            AssistantSessionIdFactory sessionIdFactory) {
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient must not be null.");
         this.springDocRagAdvisor =
                 Objects.requireNonNull(
@@ -68,7 +68,7 @@ public class SpringDocsService {
         Assert.hasText(loggedInUser, "loggedInUser must not be blank.");
 
         String sessionId = sessionIdFactory.forSpringDocs(loggedInUser);
-        var filterExpression = RagFilterExpressions.springDocsFilterExpression();
+        var filterExpression = RetrievalMetadataFilters.springDocsFilterExpression();
 
         log.atInfo()
                 .addKeyValue("documentType", DOCUMENT_TYPE)
@@ -77,10 +77,10 @@ public class SpringDocsService {
                 .addKeyValue("session-id", sessionId)
                 .log("Asking question.");
 
-        return requestAssistantResponse(question, filterExpression, sessionId);
+        return generateAssistantResponse(question, filterExpression, sessionId);
     }
 
-    private AssistantResponse requestAssistantResponse(
+    private AssistantResponse generateAssistantResponse(
             SpringDocsQuestion question, Filter.Expression filterExpression, String sessionId) {
         return chatClient
                 .prompt()

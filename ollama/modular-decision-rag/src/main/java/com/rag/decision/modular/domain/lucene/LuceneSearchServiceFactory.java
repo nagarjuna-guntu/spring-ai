@@ -24,10 +24,10 @@ public class LuceneSearchServiceFactory {
     }
 
     /**
-     * Validates an existing Lucene index directory on disk and creates a read-only {@link
+     * Validates an existing Lucene index directory on disk and opens a read-only {@link
      * LuceneSearchService} backed by a thread-safe {@link SearcherManager}.
      */
-    public LuceneSearchService create(Path indexPath) {
+    public LuceneSearchService openSearchService(Path indexPath) {
         Assert.notNull(indexPath, "indexPath must not be null");
         Path normalizedPath = indexPath.toAbsolutePath().normalize();
         Assert.state(

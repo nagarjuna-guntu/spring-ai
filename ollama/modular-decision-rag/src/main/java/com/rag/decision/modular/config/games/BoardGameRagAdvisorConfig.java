@@ -1,8 +1,8 @@
 package com.rag.decision.modular.config.games;
 
+import com.rag.decision.modular.config.common.FirstSeenDocumentJoiner;
 import com.rag.decision.modular.config.common.HybridDocumentRetriever;
-import com.rag.decision.modular.config.common.ReciprocalRankFusionPreservingDocumentJoiner;
-import com.rag.decision.modular.config.common.RerankingDocumentPostProcessor;
+import com.rag.decision.modular.config.common.LlmRelevanceReranker;
 import com.rag.decision.modular.config.lucene.LuceneFilterQueryMapper;
 import com.rag.decision.modular.config.rag.BoardGameRagProperties;
 import com.rag.decision.modular.domain.lucene.LuceneSearchService;
@@ -44,7 +44,7 @@ public class BoardGameRagAdvisorConfig {
             @Qualifier("boardGameRewriteQueryTransformer") QueryTransformer queryTransformer,
             @Qualifier("boardGameHybridRetriever") DocumentRetriever documentRetriever,
             @Qualifier("boardGameDecisionReranker") DocumentPostProcessor decisionReranker,
-            @Qualifier("boardGameRrfDocumentJoiner") DocumentJoiner documentJoiner) {
+            @Qualifier("boardGameFirstSeenDocumentJoiner") DocumentJoiner documentJoiner) {
         return RetrievalAugmentationAdvisor.builder()
                 .queryTransformers(queryTransformer)
                 .documentRetriever(documentRetriever)
@@ -129,15 +129,15 @@ public class BoardGameRagAdvisorConfig {
     @Bean("boardGameLlmReranker")
     public DocumentPostProcessor boardGameLlmReranker(ChatModel chatModel) {
         var llmRerankerProps = ragProps.llmReranker();
-        return RerankingDocumentPostProcessor.builder()
+        return LlmRelevanceReranker.builder()
                 .chatClientBuilder(ChatClient.builder(chatModel))
                 .topK(llmRerankerProps.topK())
                 .minScore(llmRerankerProps.minimumScore())
                 .build();
     }
 
-    @Bean(name = "boardGameRrfDocumentJoiner")
-    public DocumentJoiner boardGameRrfDocumentJoiner() {
-        return ReciprocalRankFusionPreservingDocumentJoiner.builder().build();
+    @Bean(name = "boardGameFirstSeenDocumentJoiner")
+    public DocumentJoiner boardGameFirstSeenDocumentJoiner() {
+        return FirstSeenDocumentJoiner.builder().build();
     }
 }

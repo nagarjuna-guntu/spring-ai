@@ -29,11 +29,11 @@ public class LuceneSearchConfig {
 
     @Bean(name = "boardGameLuceneSearch", destroyMethod = "close")
     public LuceneSearchService boardGameLuceneSearch(LuceneSearchServiceFactory factory) {
-        return factory.create(luceneProperties.boardGames().indexPath());
+        return factory.openSearchService(luceneProperties.boardGames().indexPath());
     }
 
     @Bean(name = "springDocsLuceneSearch", destroyMethod = "close")
     public LuceneSearchService springDocsLuceneSearch(LuceneSearchServiceFactory factory) {
-        return factory.create(luceneProperties.springDocs().indexPath());
+        return factory.openSearchService(luceneProperties.springDocs().indexPath());
     }
 }

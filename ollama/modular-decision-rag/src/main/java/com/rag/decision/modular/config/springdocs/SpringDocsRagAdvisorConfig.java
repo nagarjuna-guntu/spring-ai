@@ -1,9 +1,9 @@
 package com.rag.decision.modular.config.springdocs;
 
+import com.rag.decision.modular.config.common.FirstSeenDocumentJoiner;
 import com.rag.decision.modular.config.common.HybridDocumentRetriever;
 import com.rag.decision.modular.config.common.HydeQueryExpander;
-import com.rag.decision.modular.config.common.ReciprocalRankFusionPreservingDocumentJoiner;
-import com.rag.decision.modular.config.common.RerankingDocumentPostProcessor;
+import com.rag.decision.modular.config.common.LlmRelevanceReranker;
 import com.rag.decision.modular.config.lucene.LuceneFilterQueryMapper;
 import com.rag.decision.modular.config.rag.SpringDocsRagProperties;
 import com.rag.decision.modular.domain.lucene.LuceneSearchService;
@@ -44,7 +44,7 @@ public class SpringDocsRagAdvisorConfig {
             @Qualifier("springDocsHybridRetriever") DocumentRetriever documentRetriever,
             @Qualifier("springDocsDecisionFilter") DocumentPostProcessor decisionFilter,
             @Qualifier("springDocsDecisionReranker") DocumentPostProcessor decisionReranker,
-            @Qualifier("springDocsRrfDocumentJoiner") DocumentJoiner documentJoiner) {
+            @Qualifier("springDocsFirstSeenDocumentJoiner") DocumentJoiner documentJoiner) {
         return RetrievalAugmentationAdvisor.builder()
                 .queryExpander(queryExpander)
                 .documentRetriever(documentRetriever)
@@ -119,15 +119,15 @@ public class SpringDocsRagAdvisorConfig {
     @Bean("springDocsLlmReranker")
     public DocumentPostProcessor springDocsLlmReranker(ChatModel chatModel) {
         var llmRerankerProps = ragProps.llmReranker();
-        return RerankingDocumentPostProcessor.builder()
+        return LlmRelevanceReranker.builder()
                 .chatClientBuilder(ChatClient.builder(chatModel))
                 .topK(llmRerankerProps.topK())
                 .minScore(llmRerankerProps.minimumScore())
                 .build();
     }
 
-    @Bean(name = "springDocsRrfDocumentJoiner")
-    public DocumentJoiner springDocsRrfDocumentJoiner() {
-        return ReciprocalRankFusionPreservingDocumentJoiner.builder().build();
+    @Bean(name = "springDocsFirstSeenDocumentJoiner")
+    public DocumentJoiner springDocsFirstSeenDocumentJoiner() {
+        return FirstSeenDocumentJoiner.builder().build();
     }
 }
