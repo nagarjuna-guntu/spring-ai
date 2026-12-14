@@ -10,6 +10,7 @@ import com.rag.decision.modular.domain.lucene.LuceneSearchService;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.decision.DecisionModel;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugmenter;
@@ -55,9 +56,11 @@ public class BoardGameRagAdvisorConfig {
     }
 
     @Bean("boardGameHydeQueryTransformer")
-    public QueryTransformer boardGameHydeQueryTransformer(ChatModel chatModel) {
+    public QueryTransformer boardGameHydeQueryTransformer(
+            ChatModel chatModel, @Qualifier("boardGameHydePrompt") PromptTemplate promptTemplate) {
         return BoardGameHydeQueryTransformer.builder()
                 .chatClientBuilder(ChatClient.builder(chatModel))
+                .promptTemplate(promptTemplate)
                 .build();
     }
 
@@ -127,10 +130,13 @@ public class BoardGameRagAdvisorConfig {
     }
 
     @Bean("boardGameLlmReranker")
-    public DocumentPostProcessor boardGameLlmReranker(ChatModel chatModel) {
+    public DocumentPostProcessor boardGameLlmReranker(
+            ChatModel chatModel,
+            @Qualifier("llmRelevanceRerankerPrompt") PromptTemplate promptTemplate) {
         var llmRerankerProps = ragProps.llmReranker();
         return LlmRelevanceReranker.builder()
                 .chatClientBuilder(ChatClient.builder(chatModel))
+                .promptTemplate(promptTemplate)
                 .topK(llmRerankerProps.topK())
                 .minScore(llmRerankerProps.minimumScore())
                 .build();

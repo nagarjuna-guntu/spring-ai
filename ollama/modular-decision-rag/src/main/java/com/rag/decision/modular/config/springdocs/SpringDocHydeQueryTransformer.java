@@ -15,33 +15,16 @@ import java.util.Objects;
 @Slf4j
 public class SpringDocHydeQueryTransformer implements QueryTransformer {
 
-    private static final String DEFAULT_PROMPT =
-            """
-            Write one short plain-prose paragraph (3-5 sentences) that would appear in official Spring Boot technical
-            documentation to answer the following question.
-
-            Do not include Markdown headings, bullet lists, or code blocks.
-            Do not mention that the passage is hypothetical.
-            Do not explain your reasoning or ask follow-up questions.
-            Use accurate Spring Boot, Java, and configuration terminology that a
-            reference guide would use.
-
-            Question:
-            {query}
-
-            Documentation passage:
-            """;
-
     private final ChatClient chatClient;
     private final PromptTemplate promptTemplate;
 
     public SpringDocHydeQueryTransformer(
             ChatClient.Builder chatClientBuilder, PromptTemplate promptTemplate) {
-        Objects.requireNonNull(chatClientBuilder, "ChatClientBuilder can not be null.");
-        Objects.requireNonNull(promptTemplate, "PromptTemplate can not be null.");
-
-        this.chatClient = chatClientBuilder.build();
-        this.promptTemplate = promptTemplate;
+        this.chatClient =
+                Objects.requireNonNull(chatClientBuilder, "chatClientBuilder must not be null.")
+                        .build();
+        this.promptTemplate =
+                Objects.requireNonNull(promptTemplate, "promptTemplate must not be null.");
     }
 
     public static Builder builder() {
@@ -83,7 +66,7 @@ public class SpringDocHydeQueryTransformer implements QueryTransformer {
 
     public static final class Builder {
         private ChatClient.Builder chatClientBuilder;
-        private PromptTemplate promptTemplate = new PromptTemplate(DEFAULT_PROMPT);
+        private PromptTemplate promptTemplate;
 
         public Builder chatClientBuilder(ChatClient.Builder chatClientBuilder) {
             this.chatClientBuilder = chatClientBuilder;

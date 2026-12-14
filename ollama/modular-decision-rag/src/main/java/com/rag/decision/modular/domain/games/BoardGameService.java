@@ -22,35 +22,24 @@ import java.util.Objects;
 @Slf4j
 public class BoardGameService {
     private static final String DOCUMENT_TYPE = "RULEBOOK";
-    private static final String SYSTEM_PROMPT =
-            """
-            You are a board-game rules assistant.
-
-            Answer questions using only the retrieved rulebook content.
-
-            Instructions:
-            1. Explain the rules clearly and step by step.
-            2. Preserve the exact meaning of the game rules.
-            3. Do not invent rules, actions, penalties, or game mechanics.
-            4. If the retrieved context does not contain the answer,
-               clearly say that you could not find the answer in the rulebook.
-            5. When explaining a player's turn, present the actions
-               in the correct sequence if the rulebook specifies one.
-            6. Use simple language suitable for someone learning the game.
-            """;
 
     private final ChatClient chatClient;
     private final Advisor boardGameRagAdvisor;
+    private final String systemPrompt;
     private final AssistantSessionIdFactory sessionIdFactory;
 
     public BoardGameService(
             @Qualifier("chatClient") ChatClient chatClient,
             @Qualifier("boardGameRagAdvisor") Advisor boardGameRagAdvisor,
+            @Qualifier("boardGameSystemPrompt") String systemPrompt,
             AssistantSessionIdFactory sessionIdFactory) {
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient must not be null.");
         this.boardGameRagAdvisor =
                 Objects.requireNonNull(
                         boardGameRagAdvisor, "boardGameRagAdvisor must not be null.");
+        this.systemPrompt =
+                Objects.requireNonNull(systemPrompt, "board game system prompt can not be null");
+        Assert.hasText(systemPrompt, "board game system prompt can not be blank");
         this.sessionIdFactory =
                 Objects.requireNonNull(sessionIdFactory, "sessionIdFactory must not be null.");
     }
@@ -63,8 +52,7 @@ public class BoardGameService {
 
         String normalizedGameId = question.normalizedGameId();
         String sessionId = sessionIdFactory.forBoardGame(loggedInUser, normalizedGameId);
-        var filterExpression =
-                RetrievalMetadataFilters.boardGameFilterExpression(normalizedGameId);
+        var filterExpression = RetrievalMetadataFilters.boardGameFilterExpression(normalizedGameId);
 
         log.atInfo()
                 .addKeyValue("documentType", DOCUMENT_TYPE)
@@ -81,7 +69,7 @@ public class BoardGameService {
             BoardGameQuestion question, Filter.Expression filterExpression, String sessionId) {
         return chatClient
                 .prompt()
-                .system(SYSTEM_PROMPT)
+                .system(systemPrompt)
                 .user(question.question())
                 .advisors(boardGameRagAdvisor)
                 .advisors(spec ->

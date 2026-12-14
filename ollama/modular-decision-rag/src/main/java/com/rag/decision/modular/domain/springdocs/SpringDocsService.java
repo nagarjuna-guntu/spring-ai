@@ -23,41 +23,24 @@ import java.util.Objects;
 public class SpringDocsService {
 
     private static final String DOCUMENT_TYPE = "SPRING_BOOT_DOC";
-    private static final String SYSTEM_PROMPT =
-            """
-            You are a Spring Boot documentation assistant.
-
-            Answer technical questions using only the retrieved
-            Spring Boot documentation.
-
-            Instructions:
-            1. Understand the user's problem, even when described
-               using informal or non-technical language.
-            2. Identify relevant Spring Boot features and explain
-               how they address the problem.
-            3. Provide practical implementation guidance and
-               configuration examples when the retrieved context
-               supports them.
-            4. Do not invent Spring Boot APIs, properties,
-               annotations, or configuration.
-            5. If the retrieved context does not contain enough
-               information, clearly state that.
-            6. Prefer explanations appropriate for a Java
-               Spring Boot developer.
-            """;
 
     private final ChatClient chatClient;
     private final Advisor springDocRagAdvisor;
+    private final String systemPrompt;
     private final AssistantSessionIdFactory sessionIdFactory;
 
     public SpringDocsService(
             @Qualifier("chatClient") ChatClient chatClient,
             @Qualifier("springDocRagAdvisor") Advisor springDocRagAdvisor,
+            @Qualifier("springDocsSystemPrompt") String systemPrompt,
             AssistantSessionIdFactory sessionIdFactory) {
         this.chatClient = Objects.requireNonNull(chatClient, "chatClient must not be null.");
         this.springDocRagAdvisor =
                 Objects.requireNonNull(
                         springDocRagAdvisor, "springDocRagAdvisor must not be null.");
+        this.systemPrompt =
+                Objects.requireNonNull(systemPrompt, "Spring Doc System prompt can not be null");
+        Assert.hasText(systemPrompt, "Spring Doc System prompt can not be blank");
         this.sessionIdFactory =
                 Objects.requireNonNull(sessionIdFactory, "sessionIdFactory must not be null.");
     }
@@ -84,7 +67,7 @@ public class SpringDocsService {
             SpringDocsQuestion question, Filter.Expression filterExpression, String sessionId) {
         return chatClient
                 .prompt()
-                .system(SYSTEM_PROMPT)
+                .system(systemPrompt)
                 .user(question.question())
                 .advisors(springDocRagAdvisor)
                 .advisors(spec ->

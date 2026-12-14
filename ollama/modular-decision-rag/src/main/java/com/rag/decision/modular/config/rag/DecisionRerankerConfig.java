@@ -1,5 +1,7 @@
 package com.rag.decision.modular.config.rag;
 
+import com.rag.decision.modular.config.prompts.PromptResourceReader;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -18,9 +20,9 @@ public record DecisionRerankerConfig(
 
     public YesNoQuestion toYesNoQuestion() {
         return YesNoQuestion.builder()
-                .text(PromptResources.read(question.text()))
-                .whenYes(PromptResources.read(question.whenYes()))
-                .whenNo(PromptResources.read(question.whenNo()))
+                .text(PromptResourceReader.readRequiredPrompt(question.text()))
+                .whenYes(PromptResourceReader.readRequiredPrompt(question.whenYes()))
+                .whenNo(PromptResourceReader.readRequiredPrompt(question.whenNo()))
                 .build();
     }
 
